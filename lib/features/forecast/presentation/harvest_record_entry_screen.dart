@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../data/forecasting_repository.dart';
 import '../../../models/harvest_record.dart';
+import 'harvest_palette.dart';
 
 String? _currentUid() => FirebaseAuth.instance.currentUser?.uid;
 
@@ -15,17 +16,27 @@ String _newRecordId() => _repository.harvestRecords.doc().id;
 Future<void> _saveRecord(HarvestRecord record) =>
     _repository.createHarvestRecord(record);
 
+Stream<List<HarvestRecord>> _recentRecords() {
+  try {
+    return _repository.watchHarvestRecords(limit: 5);
+  } catch (_) {
+    return const Stream.empty();
+  }
+}
+
 class HarvestRecordEntryScreen extends StatefulWidget {
   const HarvestRecordEntryScreen({
     super.key,
     this.currentUid = _currentUid,
     this.newRecordId = _newRecordId,
     this.saveRecord = _saveRecord,
+    this.recentRecords = _recentRecords,
   });
 
   final String? Function() currentUid;
   final String Function() newRecordId;
   final Future<void> Function(HarvestRecord) saveRecord;
+  final Stream<List<HarvestRecord>> Function() recentRecords;
 
   @override
   State<HarvestRecordEntryScreen> createState() => _HarvestRecordEntryState();
@@ -115,6 +126,19 @@ class _HarvestRecordEntryState extends State<HarvestRecordEntryScreen> {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               spacing: 16,
               children: [
+                Icon(
+                  Icons.eco_outlined,
+                  size: 48,
+                  color: context.harvestPalette.leaf,
+                ),
+                Text(
+                  'Every harvest tells a story',
+                  style: Theme.of(context).textTheme.headlineMedium,
+                ),
+                Text(
+                  'Add the combined weight for one month.',
+                  style: Theme.of(context).textTheme.bodyMedium,
+                ),
                 DropdownButtonFormField<int>(
                   initialValue: _month,
                   decoration: const InputDecoration(labelText: 'Harvest month'),
@@ -168,6 +192,35 @@ class _HarvestRecordEntryState extends State<HarvestRecordEntryScreen> {
                 FilledButton(
                   onPressed: _saving ? null : _save,
                   child: Text(_saving ? 'Saving…' : 'Save'),
+                ),
+                const SizedBox(height: 12),
+                Text(
+                  'Recent harvests',
+                  style: Theme.of(context).textTheme.titleLarge,
+                ),
+                StreamBuilder<List<HarvestRecord>>(
+                  stream: widget.recentRecords(),
+                  builder: (context, snapshot) => Column(
+                    children: [
+                      for (final record in snapshot.data ?? <HarvestRecord>[])
+                        Card(
+                          child: ListTile(
+                            leading: Icon(
+                              Icons.eco_outlined,
+                              color: context.harvestPalette.leaf,
+                            ),
+                            title: Text(record.periodMonth),
+                            trailing: Text(
+                              '${(record.weightG / 1000).toStringAsFixed(1)} kg',
+                              style: TextStyle(
+                                color: context.harvestPalette.amber,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
                 ),
               ],
             ),

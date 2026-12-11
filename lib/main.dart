@@ -2,7 +2,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/foundation.dart'
-    show TargetPlatform, defaultTargetPlatform, kIsWeb;
+    show TargetPlatform, defaultTargetPlatform, kIsWeb, kDebugMode;
 import 'package:material_ui/material_ui.dart';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -14,6 +14,7 @@ import 'firebase_options.dart';
 import 'core/app_services.dart';
 import 'core/theme/app_theme.dart';
 import 'features/splash/presentation/splash_screen.dart';
+import 'screens/splash/splash_screen.dart' as launch;
 import 'features/activity/presentation/activity_screen.dart';
 import 'features/alerts/presentation/alerts_screen.dart';
 import 'features/home/presentation/home_screen.dart';
@@ -43,9 +44,30 @@ Future<void> _startApp() async {
   AppServices? services;
   try {
     if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
+      const emulatorHost = String.fromEnvironment('CACAO_EMULATOR_HOST');
+      final useEmulator = kDebugMode && emulatorHost.isNotEmpty;
       await Firebase.initializeApp(
-        options: DefaultFirebaseOptions.currentPlatform,
+        options: useEmulator
+            ? const FirebaseOptions(
+                apiKey: 'demo-api-key',
+                appId: '1:123456789:android:abc123',
+                messagingSenderId: '123456789',
+                projectId: 'demo-cacao-harvest',
+              )
+            : DefaultFirebaseOptions.currentPlatform,
       ).timeout(LockService.startupTimeout);
+      if (useEmulator) {
+        await FirebaseAuth.instance.useAuthEmulator(
+          emulatorHost,
+          9099,
+          automaticHostMapping: false,
+        );
+        FirebaseFirestore.instance.useFirestoreEmulator(
+          emulatorHost,
+          8080,
+          automaticHostMapping: false,
+        );
+      }
       FirebaseFirestore.instance.settings = const Settings(
         persistenceEnabled: true,
         cacheSizeBytes: Settings.CACHE_SIZE_UNLIMITED,
@@ -119,22 +141,24 @@ class CacaoApp extends StatelessWidget {
       theme: AppTheme.lightTheme,
 
       // Initial route starts at the animated Splash / Login screen
-      home: LockGate(
-        protectedApp: MaterialApp(
-          title: 'TSAMSI',
-          theme: AppTheme.lightTheme,
-          routes: {
-            '/': (context) => const HomeScreen(),
-            '/home': (context) => const HomeScreen(),
-            '/inventory': (context) => const InventoryScreen(),
-            '/receiving': (context) => const ReceivingScreen(),
-            '/purchasing': (context) => const PurchasingQueueScreen(),
-            '/suppliers': (context) => const SuppliersScreen(),
-            '/forecast': (context) => const ForecastScreen(),
-            '/alerts': (context) => const AlertsScreen(),
-            '/profile': (context) => const ProfileScreen(),
-            '/activity': (context) => const ActivityScreen(),
-          },
+      home: launch.SplashScreen(
+        destination: LockGate(
+          protectedApp: MaterialApp(
+            title: 'TSAMSI',
+            theme: AppTheme.lightTheme,
+            routes: {
+              '/': (context) => const HomeScreen(),
+              '/home': (context) => const HomeScreen(),
+              '/inventory': (context) => const InventoryScreen(),
+              '/receiving': (context) => const ReceivingScreen(),
+              '/purchasing': (context) => const PurchasingQueueScreen(),
+              '/suppliers': (context) => const SuppliersScreen(),
+              '/forecast': (context) => const ForecastScreen(),
+              '/alerts': (context) => const AlertsScreen(),
+              '/profile': (context) => const ProfileScreen(),
+              '/activity': (context) => const ActivityScreen(),
+            },
+          ),
         ),
       ),
 

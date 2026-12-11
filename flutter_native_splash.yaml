@@ -1,0 +1,15 @@
+flutter_native_splash:
+  color: "#FAF6F0"
+  color_dark: "#20150F"
+  image: assets/splash/cacao_mark.png
+  image_dark: assets/splash/cacao_mark.png
+  image_android: assets/splash/cacao_mark_small.png
+  image_dark_android: assets/splash/cacao_mark_small.png
+  android: true
+  ios: false
+  web: false
+  android_12:
+    color: "#FAF6F0"
+    color_dark: "#20150F"
+    image: assets/splash/cacao_mark.png
+    image_dark: assets/splash/cacao_mark.png
