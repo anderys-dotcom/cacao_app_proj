@@ -14,6 +14,7 @@ import 'firebase_options.dart';
 import 'core/app_services.dart';
 import 'core/theme/app_theme.dart';
 import 'features/splash/presentation/splash_screen.dart';
+import 'screens/splash/splash_screen.dart' as launch;
 import 'features/activity/presentation/activity_screen.dart';
 import 'features/alerts/presentation/alerts_screen.dart';
 import 'features/home/presentation/home_screen.dart';
@@ -140,22 +141,24 @@ class CacaoApp extends StatelessWidget {
       theme: AppTheme.lightTheme,
 
       // Initial route starts at the animated Splash / Login screen
-      home: LockGate(
-        protectedApp: MaterialApp(
-          title: 'TSAMSI',
-          theme: AppTheme.lightTheme,
-          routes: {
-            '/': (context) => const HomeScreen(),
-            '/home': (context) => const HomeScreen(),
-            '/inventory': (context) => const InventoryScreen(),
-            '/receiving': (context) => const ReceivingScreen(),
-            '/purchasing': (context) => const PurchasingQueueScreen(),
-            '/suppliers': (context) => const SuppliersScreen(),
-            '/forecast': (context) => const ForecastScreen(),
-            '/alerts': (context) => const AlertsScreen(),
-            '/profile': (context) => const ProfileScreen(),
-            '/activity': (context) => const ActivityScreen(),
-          },
+      home: launch.SplashScreen(
+        destination: LockGate(
+          protectedApp: MaterialApp(
+            title: 'TSAMSI',
+            theme: AppTheme.lightTheme,
+            routes: {
+              '/': (context) => const HomeScreen(),
+              '/home': (context) => const HomeScreen(),
+              '/inventory': (context) => const InventoryScreen(),
+              '/receiving': (context) => const ReceivingScreen(),
+              '/purchasing': (context) => const PurchasingQueueScreen(),
+              '/suppliers': (context) => const SuppliersScreen(),
+              '/forecast': (context) => const ForecastScreen(),
+              '/alerts': (context) => const AlertsScreen(),
+              '/profile': (context) => const ProfileScreen(),
+              '/activity': (context) => const ActivityScreen(),
+            },
+          ),
         ),
       ),
 
