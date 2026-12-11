@@ -45,6 +45,7 @@ app.*.map.json
 /android/app/profile
 /android/app/release
 /android/.kotlin/
+/android/hs_err_pid*.log
 
 # Widget Preview related
 .widget_preview/
