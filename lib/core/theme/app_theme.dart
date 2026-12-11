@@ -1,6 +1,8 @@
 import 'package:material_ui/material_ui.dart';
+
 import 'app_colors.dart';
 import '../../features/inventory/inventory_palette.dart';
+import '../../features/forecast/presentation/harvest_palette.dart';
 
 /// AppTheme defines the global Material 3 theme configuration.
 ///
@@ -13,7 +15,7 @@ class AppTheme {
   static ThemeData get lightTheme {
     return ThemeData(
       useMaterial3: true,
-      extensions: const [InventoryPalette.light],
+      extensions: const [InventoryPalette.light, HarvestPalette.light],
       brightness: Brightness.light,
       scaffoldBackgroundColor: AppColors.background,
 
@@ -47,9 +49,7 @@ class AppTheme {
           color: AppColors.onAppBar,
           letterSpacing: -0.3,
         ),
-        iconTheme: IconThemeData(
-          color: AppColors.onAppBar,
-        ),
+        iconTheme: IconThemeData(color: AppColors.onAppBar),
       ),
 
       // CardThemeData: Friendly rounded cards (18px) in light cream (#FFF8EC) with 1.8px thick border
@@ -59,10 +59,7 @@ class AppTheme {
         margin: EdgeInsets.zero,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(18),
-          side: const BorderSide(
-            color: AppColors.border,
-            width: 1.8,
-          ),
+          side: const BorderSide(color: AppColors.border, width: 1.8),
         ),
       ),
 
@@ -76,10 +73,7 @@ class AppTheme {
           padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 14),
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(14),
-            side: const BorderSide(
-              color: AppColors.accentDark,
-              width: 1.8,
-            ),
+            side: const BorderSide(color: AppColors.accentDark, width: 1.8),
           ),
           textStyle: const TextStyle(
             fontSize: 16,
@@ -93,10 +87,7 @@ class AppTheme {
       textButtonTheme: TextButtonThemeData(
         style: TextButton.styleFrom(
           foregroundColor: AppColors.primaryLight,
-          textStyle: const TextStyle(
-            fontSize: 14,
-            fontWeight: FontWeight.w600,
-          ),
+          textStyle: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
         ),
       ),
 
@@ -104,11 +95,11 @@ class AppTheme {
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
         fillColor: AppColors.cardSurface,
-        contentPadding: const EdgeInsets.symmetric(horizontal: 18, vertical: 16),
-        hintStyle: const TextStyle(
-          color: AppColors.textMuted,
-          fontSize: 14,
+        contentPadding: const EdgeInsets.symmetric(
+          horizontal: 18,
+          vertical: 16,
         ),
+        hintStyle: const TextStyle(color: AppColors.textMuted, fontSize: 14),
         labelStyle: const TextStyle(
           color: AppColors.textSecondary,
           fontSize: 14,
@@ -165,8 +156,14 @@ class AppTheme {
         backgroundColor: AppColors.bottomPanelBg,
         selectedItemColor: AppColors.buttonGold,
         unselectedItemColor: Color(0xFFD7CCC8),
-        selectedLabelStyle: TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
-        unselectedLabelStyle: TextStyle(fontSize: 12, fontWeight: FontWeight.w500),
+        selectedLabelStyle: TextStyle(
+          fontSize: 12,
+          fontWeight: FontWeight.w700,
+        ),
+        unselectedLabelStyle: TextStyle(
+          fontSize: 12,
+          fontWeight: FontWeight.w500,
+        ),
         type: BottomNavigationBarType.fixed,
         elevation: 8,
       ),

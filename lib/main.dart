@@ -2,7 +2,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/foundation.dart'
-    show TargetPlatform, defaultTargetPlatform, kIsWeb;
+    show TargetPlatform, defaultTargetPlatform, kIsWeb, kDebugMode;
 import 'package:material_ui/material_ui.dart';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -43,9 +43,30 @@ Future<void> _startApp() async {
   AppServices? services;
   try {
     if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
+      const emulatorHost = String.fromEnvironment('CACAO_EMULATOR_HOST');
+      final useEmulator = kDebugMode && emulatorHost.isNotEmpty;
       await Firebase.initializeApp(
-        options: DefaultFirebaseOptions.currentPlatform,
+        options: useEmulator
+            ? const FirebaseOptions(
+                apiKey: 'demo-api-key',
+                appId: '1:123456789:android:abc123',
+                messagingSenderId: '123456789',
+                projectId: 'demo-cacao-harvest',
+              )
+            : DefaultFirebaseOptions.currentPlatform,
       ).timeout(LockService.startupTimeout);
+      if (useEmulator) {
+        await FirebaseAuth.instance.useAuthEmulator(
+          emulatorHost,
+          9099,
+          automaticHostMapping: false,
+        );
+        FirebaseFirestore.instance.useFirestoreEmulator(
+          emulatorHost,
+          8080,
+          automaticHostMapping: false,
+        );
+      }
       FirebaseFirestore.instance.settings = const Settings(
         persistenceEnabled: true,
         cacheSizeBytes: Settings.CACHE_SIZE_UNLIMITED,

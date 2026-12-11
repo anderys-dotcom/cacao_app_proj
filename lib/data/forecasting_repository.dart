@@ -1,5 +1,8 @@
+import 'dart:convert';
+
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
 import '../models/firestore_enums.dart';
 import '../models/forecast.dart';
@@ -70,6 +73,7 @@ class ForecastingRepository {
         transaction.set(reference, record);
         ActivityLogService(_firestore).addToTransaction(
           transaction,
+          id: record.id.startsWith('seed_') ? 'harvest_${record.id}' : null,
           userId: record.recordedBy,
           action: 'create',
           entityType: 'harvestRecord',
@@ -102,7 +106,57 @@ class ForecastingRepository {
     final snapshot = await harvestRecords.get(
       const GetOptions(source: Source.server),
     );
+    final uid = (_auth ?? FirebaseAuth.instanceFor(app: _firestore.app))
+        .currentUser
+        ?.uid;
+    if (uid != null) {
+      await const FlutterSecureStorage().write(
+        key: 'harvest_ids_${_firestore.app.options.projectId}_$uid',
+        value: jsonEncode(snapshot.docs.map((doc) => doc.id).toList()),
+      );
+    }
     return snapshot.docs.map((doc) => doc.data()).toList();
+  }
+
+  /// Uses the persistent Firestore cache when the device is disconnected.
+  Future<List<HarvestRecord>> getCachedHarvestHistory() async {
+    final snapshot = await harvestRecords.get(
+      const GetOptions(source: Source.cache),
+    );
+    final uid = (_auth ?? FirebaseAuth.instanceFor(app: _firestore.app))
+        .currentUser
+        ?.uid;
+    final key = 'harvest_ids_${_firestore.app.options.projectId}_$uid';
+    final saved = uid == null
+        ? null
+        : await const FlutterSecureStorage().read(key: key);
+    if (saved == null) {
+      throw StateError('Connect to load complete harvest history.');
+    }
+    final ids = (jsonDecode(saved) as List<dynamic>).cast<String>().toSet();
+    if (!snapshot.docs.map((doc) => doc.id).toSet().containsAll(ids)) {
+      throw StateError('Connect to load complete harvest history.');
+    }
+    return snapshot.docs.map((doc) => doc.data()).toList();
+  }
+
+  Future<void> purgeSeededHistory({
+    required Iterable<String> recordIds,
+    required Iterable<String> forecastMonths,
+  }) async {
+    final batch = _firestore.batch();
+    for (final id in recordIds) {
+      if (!RegExp(r'^seed_[0-9]{4}_(0[1-9]|1[0-2])$').hasMatch(id)) {
+        throw ArgumentError.value(id, 'recordIds');
+      }
+      batch.delete(harvestRecords.doc(id));
+      batch.delete(_firestore.collection('activityLogs').doc('harvest_$id'));
+    }
+    for (final month in forecastMonths) {
+      _validateForecastMonth(month);
+      batch.delete(forecasts.doc(month));
+    }
+    await batch.commit();
   }
 
   Stream<List<HarvestRecord>> watchHarvestRecords({int limit = 50}) =>

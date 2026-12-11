@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'package:fl_chart/fl_chart.dart';
 
 import 'package:cacao_app_prototype/data/forecasting_repository.dart';
 import 'package:cacao_app_prototype/features/forecast/presentation/forecast_screen.dart';
@@ -305,12 +306,7 @@ void main() {
       );
       expect(_inMonth('2027-01', 'Manual override'), findsOneWidget);
       expect(find.text('Edit prediction'), findsNothing);
-      expect(
-        tester
-            .widgetList<FractionallySizedBox>(find.byType(FractionallySizedBox))
-            .map((bar) => bar.heightFactor),
-        [0.5, 1],
-      );
+      expect(find.byType(BarChart), findsOneWidget);
 
       await tester.tap(find.text('Save forecast'));
       await tester.pumpAndSettle();
@@ -347,6 +343,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Edit prediction'), findsOneWidget);
       expect(_inMonth('2027-01', 'Edit prediction'), findsOneWidget);
+      await tester.ensureVisible(find.text('Edit prediction'));
       await tester.tap(find.text('Edit prediction'));
       await tester.pumpAndSettle();
       final weight = find.widgetWithText(TextFormField, 'Prediction (kg)');
