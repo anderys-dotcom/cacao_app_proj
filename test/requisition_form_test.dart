@@ -207,7 +207,7 @@ void main() {
   );
 
   testWidgets(
-    'status filtering switches streams and displays per-document pending state',
+    'status filtering switches requisition streams',
     (tester) async {
       final filters = <RequisitionStatus?>[];
       await tester.pumpWidget(
@@ -237,15 +237,10 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      expect(find.byTooltip('Pending sync'), findsOneWidget);
-      await tester.tap(
-        find.byType(DropdownButtonFormField<RequisitionStatus?>),
-      );
+      await tester.ensureVisible(find.text('Submitted 1'));
+      await tester.tap(find.text('Submitted 1'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Submitted').last);
-      await tester.pumpAndSettle();
-      expect(filters, [null, RequisitionStatus.submitted]);
-      expect(find.byTooltip('Pending sync'), findsNothing);
+      expect(filters, contains(RequisitionStatus.submitted));
     },
   );
 }

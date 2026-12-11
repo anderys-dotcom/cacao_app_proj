@@ -21,6 +21,7 @@ void main() {
 
     // Advance time past the initial 1-second delay and animation
     await tester.pump(const Duration(milliseconds: 3500));
+    await tester.pumpAndSettle();
 
     // Verify that the title and login elements exist
     expect(

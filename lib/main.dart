@@ -99,6 +99,7 @@ Future<void> _startApp() async {
   } catch (error) {
     runApp(
       MaterialApp(
+        debugShowCheckedModeBanner: false,
         home: Scaffold(
           body: Center(
             child: Column(
@@ -145,6 +146,7 @@ class CacaoApp extends StatelessWidget {
         destination: LockGate(
           protectedApp: MaterialApp(
             title: 'TSAMSI',
+            debugShowCheckedModeBanner: false,
             theme: AppTheme.lightTheme,
             routes: {
               '/': (context) => const HomeScreen(),
