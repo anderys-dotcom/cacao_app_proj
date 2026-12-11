@@ -159,6 +159,50 @@ void main() {
     expect(find.text('Profile Details'), findsOneWidget);
   });
 
+  testWidgets('HomeScreen pull-to-refresh reloads dashboard streams', (
+    tester,
+  ) async {
+    var activitySubscriptions = 0;
+    var alertSubscriptions = 0;
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          staffProvider.overrideWith((_) => Stream.value(staff)),
+          userAlertsProvider.overrideWith((_) {
+            alertSubscriptions++;
+            return Stream.value(const <AppAlert>[]);
+          }),
+          recentActivityProvider.overrideWith((_) {
+            activitySubscriptions++;
+            return Stream.value(const <ActivityLog>[]);
+          }),
+        ],
+        child: const MaterialApp(home: HomeScreen()),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(activitySubscriptions, 1);
+    expect(alertSubscriptions, 1);
+
+    await tester.drag(
+      find.byType(SingleChildScrollView).first,
+      const Offset(0, 400),
+    );
+    await tester.pumpAndSettle();
+
+    expect(activitySubscriptions, greaterThan(1));
+    expect(alertSubscriptions, greaterThan(1));
+
+    await tester.tap(find.text('Alerts'));
+    await tester.pumpAndSettle();
+    await tester.drag(find.byType(ListView).first, const Offset(0, 400));
+    await tester.pumpAndSettle();
+
+    expect(alertSubscriptions, greaterThan(2));
+  });
+
   testWidgets('ActivityScreen supports pagination, filtering, and error retry', (
     tester,
   ) async {

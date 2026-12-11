@@ -143,6 +143,19 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
         });
   }
 
+  Future<void> _refreshDashboard() async {
+    try {
+      final refreshedStaff = await ref.refresh(staffProvider.future);
+      if (refreshedStaff == null) return;
+      await Future.wait([
+        ref.refresh(recentActivityProvider.future),
+        ref.refresh(userAlertsProvider.future),
+      ]);
+    } catch (error) {
+      if (mounted) appMessage('Could not refresh data. $error');
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final firebaseReady = AppScope.maybeOf(context) != null;
@@ -229,13 +242,16 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
         ],
       ),
       body: SafeArea(
-        child: IndexedStack(
-          index: _selectedNavIndex,
-          children: [
-            _buildHomeBody(context, staff),
-            const AlertsView(),
-            const ProfileView(),
-          ],
+        child: RefreshIndicator(
+          onRefresh: _refreshDashboard,
+          child: IndexedStack(
+            index: _selectedNavIndex,
+            children: [
+              _buildHomeBody(context, staff),
+              const AlertsView(),
+              const ProfileView(),
+            ],
+          ),
         ),
       ),
       bottomNavigationBar: BottomNavigationBar(
@@ -268,6 +284,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
     final activityAsync = ref.watch(recentActivityProvider);
 
     return SingleChildScrollView(
+      physics: const AlwaysScrollableScrollPhysics(),
       padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
