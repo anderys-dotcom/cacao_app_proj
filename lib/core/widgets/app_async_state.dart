@@ -20,7 +20,17 @@ class AppAsyncState extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         children: [
           if (loading) ...[
-            const CircularProgressIndicator(),
+            for (final width in [220.0, 180.0, 205.0]) ...[
+              Container(
+                width: width,
+                height: 18,
+                decoration: BoxDecoration(
+                  color: Theme.of(context).colorScheme.surfaceContainerHighest,
+                  borderRadius: BorderRadius.circular(8),
+                ),
+              ),
+              AppSpacing.smallGap,
+            ],
             AppSpacing.smallGap,
           ],
           Text(message, textAlign: TextAlign.center),

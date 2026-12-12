@@ -98,7 +98,7 @@ void main() {
     await selectStatus('Approved');
     await tester.pumpAndSettle();
     expect(repo.requests, contains(RequisitionStatus.approved));
-    expect(find.text('No requisitions for this status.'), findsOneWidget);
+    expect(find.text('No approved requests yet'), findsOneWidget);
     expect(find.text(repo.draft.requisitionNo), findsNothing);
   });
 }

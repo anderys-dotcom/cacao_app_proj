@@ -45,8 +45,10 @@ int? parseCentavos(String value) {
 }
 
 String decimalPesos(int centavos) =>
-    '${centavos ~/ 100}.${twoDigits(centavos % 100)}';
+    '${_groupDigits((centavos ~/ 100).toString())}.${twoDigits(centavos % 100)}';
 String pesos(int centavos) => '₱${decimalPesos(centavos)}';
+String _groupDigits(String digits) =>
+    digits.replaceAllMapped(RegExp(r'\B(?=(\d{3})+(?!\d))'), (match) => ',');
 BigInt lineAmount(RequisitionItem line) => pricedAmount(
   line.quantityRequested,
   line.estimatedUnitPrice,
@@ -54,7 +56,7 @@ BigInt lineAmount(RequisitionItem line) => pricedAmount(
 );
 String amountPesos(BigInt cents) {
   final hundred = BigInt.from(100);
-  return '₱${cents ~/ hundred}.${twoDigits((cents % hundred).toInt())}';
+  return '₱${_groupDigits((cents ~/ hundred).toString())}.${twoDigits((cents % hundred).toInt())}';
 }
 
 BigInt receiptAmount(AssignmentReceipt line) =>

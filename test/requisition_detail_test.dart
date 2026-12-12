@@ -53,7 +53,7 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(find.text('REQ-EXAMPLE'), findsOneWidget);
-    expect(find.text('Notes: Weekly order'), findsOneWidget);
+    expect(find.text('Weekly order'), findsOneWidget);
     expect(find.textContaining('Next: check the items'), findsOneWidget);
     await tester.scrollUntilVisible(find.text('History and documents'), 250);
     await tester.tap(find.text('History and documents'));

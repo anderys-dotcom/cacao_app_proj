@@ -61,6 +61,7 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Inventory item *'));
     await tester.tap(find.text('Inventory item *'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Wet cacao beans').last);
@@ -74,8 +75,8 @@ void main() {
       '120',
     );
     await tester.pumpAndSettle();
-    expect(find.text('Estimated cost: ₱1500.00'), findsOneWidget);
-    expect(find.text('Estimated total: ₱1500.00'), findsOneWidget);
+    expect(find.text('Estimated cost: ₱1,500.00'), findsOneWidget);
+    expect(find.text('₱1,500.00'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
@@ -106,6 +107,7 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Inventory item *'));
     await tester.tap(find.text('Inventory item *'));
     await tester.pumpAndSettle();
     expect(find.text('Wet cacao beans'), findsOneWidget);
@@ -120,7 +122,7 @@ void main() {
       '120',
     );
     await tester.pumpAndSettle();
-    expect(find.text('Estimated total: ₱300.00'), findsOneWidget);
+    expect(find.text('₱300.00'), findsOneWidget);
     expect(find.text('Wet cacao beans'), findsNothing);
   });
 
@@ -181,13 +183,10 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(prefill);
       await tester.pumpAndSettle();
-      expect(find.text('Remove item'), findsOneWidget);
+      expect(find.byTooltip('Remove item'), findsOneWidget);
       expect(find.text('Stock equal'), findsOneWidget);
       expect(find.text('Showing cached inventory.'), findsOneWidget);
-      final quantity = find.widgetWithText(
-        TextFormField,
-        'Quantity (pieces) *',
-      );
+      final quantity = find.widgetWithText(TextFormField, 'Quantity *');
       await tester.ensureVisible(quantity);
       await tester.tap(quantity);
       await tester.showKeyboard(quantity);
@@ -206,41 +205,38 @@ void main() {
     },
   );
 
-  testWidgets(
-    'status filtering switches requisition streams',
-    (tester) async {
-      final filters = <RequisitionStatus?>[];
-      await tester.pumpWidget(
-        ProviderScope(
-          overrides: [
-            staffProvider.overrideWith((_) => Stream.value(officer)),
-            deviceReadyProvider.overrideWith((_) async => 'ABCD2345'),
-            listProvider.overrideWith((_, status) {
-              filters.add(status);
-              final h = Requisition(
-                id: 'id',
-                requisitionNo: 'REQ-example',
-                triggerType: RequisitionTriggerType.urgentRequest,
-                preparedBy: 'u',
-                preparedByName: 'Buyer',
-                status: status ?? RequisitionStatus.draft,
-                notes: '',
-                createdAt: Timestamp.now(),
-              );
-              return Stream.value([(requisition: h, pending: status == null)]);
-            }),
-          ],
-          child: MaterialApp(
-            theme: AppTheme.lightTheme,
-            home: const RequisitionListScreen(),
-          ),
+  testWidgets('status filtering switches requisition streams', (tester) async {
+    final filters = <RequisitionStatus?>[];
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          staffProvider.overrideWith((_) => Stream.value(officer)),
+          deviceReadyProvider.overrideWith((_) async => 'ABCD2345'),
+          listProvider.overrideWith((_, status) {
+            filters.add(status);
+            final h = Requisition(
+              id: 'id',
+              requisitionNo: 'REQ-example',
+              triggerType: RequisitionTriggerType.urgentRequest,
+              preparedBy: 'u',
+              preparedByName: 'Buyer',
+              status: status ?? RequisitionStatus.draft,
+              notes: '',
+              createdAt: Timestamp.now(),
+            );
+            return Stream.value([(requisition: h, pending: status == null)]);
+          }),
+        ],
+        child: MaterialApp(
+          theme: AppTheme.lightTheme,
+          home: const RequisitionListScreen(),
         ),
-      );
-      await tester.pumpAndSettle();
-      await tester.ensureVisible(find.text('Submitted 1'));
-      await tester.tap(find.text('Submitted 1'));
-      await tester.pumpAndSettle();
-      expect(filters, contains(RequisitionStatus.submitted));
-    },
-  );
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Submitted 1'));
+    await tester.tap(find.text('Submitted 1'));
+    await tester.pumpAndSettle();
+    expect(filters, contains(RequisitionStatus.submitted));
+  });
 }

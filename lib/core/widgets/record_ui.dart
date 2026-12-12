@@ -64,8 +64,9 @@ Color statusColor(RecordStatus status) => switch (status) {
 };
 
 class StatusChip extends StatelessWidget {
-  const StatusChip({super.key, required this.status});
+  const StatusChip({super.key, required this.status, this.labelOverride});
   final RecordStatus status;
+  final String? labelOverride;
 
   @override
   Widget build(BuildContext context) {
@@ -100,7 +101,7 @@ class StatusChip extends StatelessWidget {
             const SizedBox(width: 4),
             Flexible(
               child: Text(
-                label,
+                labelOverride ?? label,
                 softWrap: true,
                 style: TextStyle(
                   color: color,
@@ -270,9 +271,15 @@ class EmptyState extends StatelessWidget {
 }
 
 class RecordProgress extends StatelessWidget {
-  const RecordProgress({super.key, required this.label, required this.value});
+  const RecordProgress({
+    super.key,
+    required this.label,
+    required this.value,
+    this.color,
+  });
   final String label;
   final double value;
+  final Color? color;
   @override
   Widget build(BuildContext context) => Column(
     crossAxisAlignment: CrossAxisAlignment.start,
@@ -288,7 +295,7 @@ class RecordProgress extends StatelessWidget {
           value: value.clamp(0, 1),
           minHeight: 5,
           backgroundColor: AppColors.surfaceVariant,
-          color: AppColors.accentDark,
+          color: color ?? AppColors.accentDark,
         ),
       ),
     ],

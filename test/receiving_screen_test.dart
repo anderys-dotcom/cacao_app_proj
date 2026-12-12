@@ -169,8 +169,8 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      expect(find.textContaining('Purchased 5 kg'), findsOneWidget);
-      expect(find.text('Delivered wet weight (kg)'), findsOneWidget);
+      expect(find.text('Purchased'), findsOneWidget);
+      expect(find.text('Delivered wet weight'), findsOneWidget);
       expect(find.text('Choose a fermentation box'), findsOneWidget);
       expect(find.text('Box 1'), findsOneWidget);
       expect(find.text('Box 2'), findsOneWidget);

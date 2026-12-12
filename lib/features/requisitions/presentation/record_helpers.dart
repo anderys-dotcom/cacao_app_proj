@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/widgets/record_ui.dart';
+import '../../../core/theme/app_colors.dart';
 import '../../../data/requisitions_repository.dart';
 import '../../../models/firestore_enums.dart';
 import '../../../models/requisition_item.dart';
@@ -23,6 +24,7 @@ final _cardPurchaseProvider = FutureProvider.autoDispose
     .family<
       ({
         String supplier,
+        String consolidator,
         List<({String label, double value})> progress,
         bool partial,
       }),
@@ -31,6 +33,11 @@ final _cardPurchaseProvider = FutureProvider.autoDispose
       final assignments = await ref.watch(assignmentsProvider(id).future);
       final suppliers = assignments
           .map((e) => e.supplierName)
+          .where((e) => e.trim().isNotEmpty)
+          .toSet()
+          .toList();
+      final consolidators = assignments
+          .map((e) => e.consolidatorName)
           .where((e) => e.trim().isNotEmpty)
           .toSet()
           .toList();
@@ -59,6 +66,9 @@ final _cardPurchaseProvider = FutureProvider.autoDispose
         supplier: suppliers.isEmpty
             ? 'Supplier not assigned'
             : '${suppliers.first}${suppliers.length > 1 ? ' +${suppliers.length - 1} more' : ''}',
+        consolidator: consolidators.isEmpty
+            ? 'Consolidator not assigned'
+            : '${consolidators.first}${consolidators.length > 1 ? ' +${consolidators.length - 1} more' : ''}',
         progress: progress,
         partial: partial,
       );
@@ -76,34 +86,41 @@ class RecordFilterStrip extends ConsumerWidget {
   final ValueChanged<RequisitionStatus?> onSelected;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) => SingleChildScrollView(
-    scrollDirection: Axis.horizontal,
-    child: Padding(
-      padding: const EdgeInsets.only(right: 16),
-      child: Row(
-        children: [
-          for (final choice in choices) ...[
-            Builder(
-              builder: (context) {
-                final count =
-                    ref
-                        .watch(listProvider(choice.$1))
-                        .whenOrNull(
-                          data: (entries) => entries.length == 50
-                              ? '50+'
-                              : '${entries.length}',
-                        ) ??
-                    '…';
-                return ChoiceChip(
-                  label: Text('${choice.$2} $count'),
-                  selected: selected == choice.$1,
-                  onSelected: (_) => onSelected(choice.$1),
-                );
-              },
-            ),
-            const SizedBox(width: 8),
+  Widget build(BuildContext context, WidgetRef ref) => ShaderMask(
+    shaderCallback: (bounds) => const LinearGradient(
+      colors: [Colors.white, Colors.white, Colors.transparent],
+      stops: [0, 0.88, 1],
+    ).createShader(bounds),
+    blendMode: BlendMode.dstIn,
+    child: SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      child: Padding(
+        padding: const EdgeInsets.only(right: 16),
+        child: Row(
+          children: [
+            for (final choice in choices) ...[
+              Builder(
+                builder: (context) {
+                  final count =
+                      ref
+                          .watch(listProvider(choice.$1))
+                          .whenOrNull(
+                            data: (entries) => entries.length == 50
+                                ? '50+'
+                                : '${entries.length}',
+                          ) ??
+                      '…';
+                  return ChoiceChip(
+                    label: Text('${choice.$2} $count'),
+                    selected: selected == choice.$1,
+                    onSelected: (_) => onSelected(choice.$1),
+                  );
+                },
+              ),
+              const SizedBox(width: 8),
+            ],
           ],
-        ],
+        ),
       ),
     ),
   );
@@ -129,15 +146,22 @@ class RequisitionRecord extends ConsumerWidget {
         : null;
     final lines = items.value ?? [];
     final first = lines.isEmpty
-        ? items.isLoading ? 'Loading items…' : 'Items unavailable'
+        ? items.isLoading
+              ? 'Loading items…'
+              : 'Items unavailable'
         : '${lines.first.itemName} ${quantityLabel(lines.first.quantityRequested, lines.first.pricingUnit)}${lines.length > 1 ? ' +${lines.length - 1} more' : ''}';
-    final supplier = purchase?.value?.supplier ?? 'Supplier not assigned';
+    final dryOnly =
+        lines.isNotEmpty && lines.every((line) => line.kind == 'dryBeans');
+    final supplier = dryOnly
+        ? purchase?.value?.consolidator ?? 'Consolidator not assigned'
+        : purchase?.value?.supplier ?? 'Supplier not assigned';
     final progress =
         purchase?.value?.progress ?? <({String label, double value})>[];
     final partial = purchase?.value?.partial ?? false;
     return RecordCard(
       title: first,
       status: StatusChip(status: requisitionRecordStatus(req.status)),
+      trailing: const Icon(Icons.chevron_right, color: AppColors.textSecondary),
       edgeColor: statusColor(requisitionRecordStatus(req.status)),
       subtitle: Column(
         crossAxisAlignment: CrossAxisAlignment.start,

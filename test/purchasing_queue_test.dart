@@ -68,6 +68,7 @@ void main() {
     expect(repo.requested, contains(RequisitionStatus.purchased));
     expect(find.text('REQ-PURCHASE-1'), findsOneWidget);
 
+    await tester.ensureVisible(find.textContaining('Completed'));
     await tester.tap(find.textContaining('Completed'));
     await tester.pumpAndSettle();
     expect(repo.requested, contains(RequisitionStatus.reconciled));

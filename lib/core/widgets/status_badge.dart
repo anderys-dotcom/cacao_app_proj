@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../theme/app_colors.dart';
 import '../../models/firestore_enums.dart';
+import 'record_ui.dart' show requisitionRecordStatus, statusColor;
 
 String statusLabel(RequisitionStatus status) =>
     status.name[0].toUpperCase() + status.name.substring(1);
@@ -19,9 +20,11 @@ class StatusBadge extends StatelessWidget {
   final String label;
   final StatusType type;
   final IconData? icon;
+  final Color? color;
 
   factory StatusBadge.requisition(RequisitionStatus status) => StatusBadge(
     label: statusLabel(status),
+    color: statusColor(requisitionRecordStatus(status)),
     type: switch (status) {
       RequisitionStatus.draft ||
       RequisitionStatus.cancelled => StatusType.neutral,
@@ -51,6 +54,7 @@ class StatusBadge extends StatelessWidget {
     required this.label,
     this.type = StatusType.neutral,
     this.icon,
+    this.color,
   });
 
   @override
@@ -90,6 +94,7 @@ class StatusBadge extends StatelessWidget {
   }
 
   (Color, Color) _getColors() {
+    if (color != null) return (color!.withValues(alpha: 0.10), color!);
     switch (type) {
       case StatusType.optimal:
         return (AppColors.successLight, AppColors.success);

@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../core/app_spacing.dart';
 import '../../../core/widgets/record_ui.dart';
+import '../../../core/widgets/procurement_ui.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/staff_session.dart';
 import '../../../core/weights.dart';
@@ -84,6 +85,18 @@ class ReceivingScreen extends ConsumerWidget {
                     for (final entry in lines) ...[
                       RecordCard(
                         title: entry.receipt.itemName,
+                        status: StatusChip(
+                          status: entry.receipt.remainingQuantity <= 0
+                              ? RecordStatus.reconciled
+                              : entry.receipt.receivedQuantity > 0
+                              ? RecordStatus.partiallyReceived
+                              : RecordStatus.submitted,
+                          labelOverride: entry.receipt.remainingQuantity <= 0
+                              ? 'Complete'
+                              : entry.receipt.receivedQuantity > 0
+                              ? 'Partially delivered'
+                              : 'Awaiting delivery',
+                        ),
                         trailing: const Icon(
                           Icons.chevron_right,
                           color: AppColors.textSecondary,
@@ -115,6 +128,11 @@ class ReceivingScreen extends ConsumerWidget {
                                   ? 0
                                   : entry.receipt.receivedQuantity /
                                         entry.receipt.quantity,
+                              color: entry.receipt.remainingQuantity <= 0
+                                  ? AppColors.success
+                                  : entry.receipt.receivedQuantity > 0
+                                  ? AppColors.warning
+                                  : AppColors.textMuted,
                             ),
                             const SizedBox(height: 14),
                             Row(
@@ -352,16 +370,81 @@ class _ReceivingDetailState extends ConsumerState<ReceivingDetailScreen> {
     final usesKg = isBean || receipt.pricingUnit == 'kg';
     final deliveries = ref.watch(receivingsProvider(key));
     final movements = ref.watch(receiptMovementsProvider(path));
+    final showForm =
+        !receipt.isFullyReceived &&
+        !_submitting &&
+        (receipt.isWetBeans || item != null);
+    final amountEntered = _quantity.text.trim().isNotEmpty;
+    final boxMissing = receipt.isWetBeans && _box.text.trim().isEmpty;
     return Scaffold(
       appBar: AppBar(title: Text('Receive ${receipt.itemName}')),
+      bottomNavigationBar: showForm
+          ? StickyBottomBar(
+              reason: !amountEntered
+                  ? 'Enter the delivered weight or quantity.'
+                  : boxMissing
+                  ? 'Choose a fermentation box.'
+                  : null,
+              child: PrimaryButton(
+                'Receive delivery',
+                icon: Icons.inventory_2_outlined,
+                onPressed: !amountEntered || boxMissing
+                    ? null
+                    : () => _receive(isDry: isDry),
+              ),
+            )
+          : null,
       body: ListView(
-        padding: AppSpacing.page,
+        padding: const EdgeInsets.fromLTRB(16, 16, 16, 120),
         children: [
-          Text('Requisition ${entry.header.requisitionNo}'),
-          Text('Supplier: ${entry.assignment.supplierName}'),
-          Text('Receipt: ${receipt.receiptNo}'),
-          Text(
-            'Purchased ${quantityLabel(receipt.quantity, receipt.pricingUnit)} · Delivered ${quantityLabel(receipt.receivedQuantity + _queuedQuantity, receipt.pricingUnit)} · ${remaining >= 0 ? 'Remaining ${quantityLabel(remaining, receipt.pricingUnit)}' : 'Excess ${quantityLabel(-remaining, receipt.pricingUnit)}'}',
+          NextStepBanner(
+            remaining > 0
+                ? 'Next: record the delivery details below.'
+                : 'All purchased quantity has been delivered.',
+          ),
+          AppSpacing.gap,
+          AppCard(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  receipt.itemName,
+                  style: Theme.of(context).textTheme.titleLarge,
+                ),
+                const SizedBox(height: 8),
+                KeyValueRow('Supplier', entry.assignment.supplierName),
+                KeyValueRow('Requisition', entry.header.requisitionNo),
+                KeyValueRow('Receipt', receipt.receiptNo),
+                RecordProgress(
+                  label: 'Delivery progress',
+                  value: receipt.quantity <= 0
+                      ? 0
+                      : (receipt.receivedQuantity + _queuedQuantity) /
+                            receipt.quantity,
+                ),
+                const SizedBox(height: 12),
+                Row(
+                  children: [
+                    _MiniStat(
+                      'Purchased',
+                      quantityLabel(receipt.quantity, receipt.pricingUnit),
+                    ),
+                    _MiniStat(
+                      'Delivered',
+                      quantityLabel(
+                        receipt.receivedQuantity + _queuedQuantity,
+                        receipt.pricingUnit,
+                      ),
+                    ),
+                    _MiniStat(
+                      'Remaining',
+                      quantityLabel(remaining, receipt.pricingUnit),
+                      strong: true,
+                    ),
+                  ],
+                ),
+              ],
+            ),
           ),
           if (receipt.deliveryClosed && receipt.deliveryCloseNote != null)
             Text('Short delivery closed: ${receipt.deliveryCloseNote}'),
@@ -371,9 +454,7 @@ class _ReceivingDetailState extends ConsumerState<ReceivingDetailScreen> {
           if (catalog?.hasError == true ||
               (catalog?.hasValue == true && item == null))
             const Text('The inventory item could not be loaded.'),
-          if (!receipt.isFullyReceived &&
-              !_submitting &&
-              (receipt.isWetBeans || item != null))
+          if (showForm)
             Form(
               key: _form,
               child: Column(
@@ -381,15 +462,19 @@ class _ReceivingDetailState extends ConsumerState<ReceivingDetailScreen> {
                 children: [
                   TextFormField(
                     controller: _quantity,
+                    onChanged: (_) => setState(() {}),
                     keyboardType: TextInputType.numberWithOptions(
                       decimal: usesKg,
                     ),
                     decoration: InputDecoration(
                       labelText: receipt.isWetBeans
-                          ? 'Delivered wet weight (kg)'
+                          ? 'Delivered wet weight'
                           : isDry
-                          ? 'Delivered dry weight (kg)'
+                          ? 'Delivered dry weight'
                           : 'Accepted quantity',
+                      suffixText: usesKg ? 'kg' : null,
+                      helperText:
+                          'Remaining: ${quantityLabel(remaining, receipt.pricingUnit)}',
                     ),
                     validator: (value) {
                       final amount = usesKg
@@ -402,6 +487,7 @@ class _ReceivingDetailState extends ConsumerState<ReceivingDetailScreen> {
                           : null;
                     },
                   ),
+                  const SizedBox(height: 12),
                   TextFormField(
                     controller: _note,
                     maxLength: 500,
@@ -409,6 +495,7 @@ class _ReceivingDetailState extends ConsumerState<ReceivingDetailScreen> {
                       labelText: 'Delivery note or discrepancy',
                     ),
                   ),
+                  const SizedBox(height: 16),
                   if (receipt.isWetBeans) ...[
                     Text(
                       'Choose a fermentation box',
@@ -438,6 +525,25 @@ class _ReceivingDetailState extends ConsumerState<ReceivingDetailScreen> {
                                 child: Padding(
                                   padding: const EdgeInsets.all(4),
                                   child: Card(
+                                    color:
+                                        active.any(
+                                          (batch) =>
+                                              fermentationBoxNumber(
+                                                batch.boxNumber,
+                                              ) ==
+                                              number,
+                                        )
+                                        ? AppColors.surfaceVariant
+                                        : AppColors.surface,
+                                    shape: RoundedRectangleBorder(
+                                      borderRadius: BorderRadius.circular(16),
+                                      side: BorderSide(
+                                        color: _box.text == number
+                                            ? AppColors.success
+                                            : AppColors.border,
+                                        width: _box.text == number ? 2 : 1,
+                                      ),
+                                    ),
                                     child: InkWell(
                                       onTap:
                                           active.any(
@@ -461,11 +567,22 @@ class _ReceivingDetailState extends ConsumerState<ReceivingDetailScreen> {
                                             crossAxisAlignment:
                                                 CrossAxisAlignment.start,
                                             children: [
-                                              Text(
-                                                'Box $number',
-                                                style: Theme.of(context)
-                                                    .textTheme
-                                                    .titleMedium,
+                                              Row(
+                                                children: [
+                                                  Expanded(
+                                                    child: Text(
+                                                      'Box $number',
+                                                      style: Theme.of(context)
+                                                          .textTheme
+                                                          .titleMedium,
+                                                    ),
+                                                  ),
+                                                  if (_box.text == number)
+                                                    const Icon(
+                                                      Icons.check_circle,
+                                                      color: AppColors.success,
+                                                    ),
+                                                ],
                                               ),
                                               Text(() {
                                                 final occupant = active
@@ -513,8 +630,21 @@ class _ReceivingDetailState extends ConsumerState<ReceivingDetailScreen> {
                           ),
                       ],
                     ),
-                    Text(
-                      'Expected finish: ${displayDateTime(DateTime.now().add(Duration(days: _days)).toLocal())}',
+                    AppCard(
+                      child: Row(
+                        children: [
+                          const Icon(
+                            Icons.calendar_today_outlined,
+                            color: AppColors.primary,
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Text(
+                              'Expected finish: ${displayDateTime(DateTime.now().add(Duration(days: _days)).toLocal())}',
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
                   ] else if (isDry)
                     TextFormField(
@@ -558,14 +688,6 @@ class _ReceivingDetailState extends ConsumerState<ReceivingDetailScreen> {
                       },
                     ),
                   AppSpacing.gap,
-                  FilledButton(
-                    onPressed:
-                        _submitting ||
-                            (receipt.isWetBeans && _box.text.trim().isEmpty)
-                        ? null
-                        : () => _receive(isDry: isDry),
-                    child: const Text('Receive delivery'),
-                  ),
                   if (isBean && receipt.receivedQuantity > 0 && remaining > 0)
                     TextButton(
                       onPressed: _submitting ? null : _closeShortDelivery,
@@ -575,57 +697,64 @@ class _ReceivingDetailState extends ConsumerState<ReceivingDetailScreen> {
               ),
             ),
           AppSpacing.gap,
-          Text(
-            'Delivery history',
-            style: Theme.of(context).textTheme.titleMedium,
-          ),
-          deliveries.when(
-            loading: () => const Text('Loading deliveries…'),
-            error: (error, _) => Text('Could not load deliveries: $error'),
-            data: (events) => Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                if (events.isEmpty)
-                  const Text('No individual deliveries recorded.'),
-                for (final event in events)
-                  ListTile(
-                    contentPadding: EdgeInsets.zero,
-                    title: Text(
-                      '${quantityLabel(event.quantity, event.beanType == null ? receipt.pricingUnit : 'kg')} · ${displayDateTime(event.receivedAt.toDate().toLocal())}',
-                    ),
-                    subtitle: Text(
-                      [
-                        if (event.note.isNotEmpty) event.note,
-                        if (event.varianceG != null) _varianceLabel(event),
-                        if (event.discrepancyStatus == 'resolved') 'Resolved',
-                        if (event.storageLocation != null)
-                          'Rack ${event.storageLocation}',
-                        if (event.fermentationBatchId != null)
-                          'Fermentation ${event.fermentationBatchId}',
-                      ].join(' · '),
-                    ),
-                  ),
-              ],
-            ),
+          ExpansionTile(
+            title: const Text('Delivery history'),
+            children: [
+              deliveries.when(
+                loading: () => const Text('Loading deliveries…'),
+                error: (error, _) => Text('Could not load deliveries: $error'),
+                data: (events) => Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    if (events.isEmpty)
+                      const EmptyState(message: 'No deliveries recorded yet'),
+                    for (final event in events)
+                      ListTile(
+                        contentPadding: EdgeInsets.zero,
+                        title: Text(
+                          '${quantityLabel(event.quantity, event.beanType == null ? receipt.pricingUnit : 'kg')} · ${displayDateTime(event.receivedAt.toDate().toLocal())}',
+                        ),
+                        subtitle: Text(
+                          [
+                            if (event.note.isNotEmpty) event.note,
+                            if (event.varianceG != null) _varianceLabel(event),
+                            if (event.discrepancyStatus == 'resolved')
+                              'Resolved',
+                            if (event.storageLocation != null)
+                              'Rack ${event.storageLocation}',
+                            if (event.fermentationBatchId != null)
+                              'Fermentation ${event.fermentationBatchId}',
+                          ].join(' · '),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            ],
           ),
           AppSpacing.gap,
-          Text(
-            'Linked stock movements',
-            style: Theme.of(context).textTheme.titleMedium,
-          ),
-          movements.when(
-            loading: () => const Text('Loading movements…'),
-            error: (error, _) => Text('Could not load stock movements: $error'),
-            data: (items) => Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                if (items.isEmpty) const Text('No stock movement linked yet.'),
-                for (final movement in items)
-                  Text(
-                    '${movement.quantity} · ${movement.reason} · ${movement.id}',
-                  ),
-              ],
-            ),
+          ExpansionTile(
+            title: const Text('Linked stock movements'),
+            children: [
+              movements.when(
+                loading: () => const Text('Loading movements…'),
+                error: (error, _) =>
+                    Text('Could not load stock movements: $error'),
+                data: (items) => Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    if (items.isEmpty)
+                      const EmptyState(
+                        message: 'No linked stock movements yet',
+                      ),
+                    for (final movement in items)
+                      Text(
+                        '${movement.quantity} · ${movement.reason} · ${movement.id}',
+                      ),
+                  ],
+                ),
+              ),
+            ],
           ),
         ],
       ),

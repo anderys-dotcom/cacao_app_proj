@@ -3,6 +3,8 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../core/widgets/procurement_ui.dart';
+
 import '../../../core/app_spacing.dart';
 import '../../../core/staff_session.dart';
 import '../../../core/weights.dart';
@@ -212,6 +214,18 @@ class _FormState extends ConsumerState<RequisitionFormScreen> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
+            SectionHeader(
+              'Item ${lines.indexOf(line) + 1}',
+              action: IconButton(
+                tooltip: 'Remove item',
+                icon: const Icon(Icons.delete_outline),
+                onPressed: () => setState(() {
+                  lines.remove(line);
+                  line.dispose();
+                }),
+              ),
+            ),
+            AppSpacing.smallGap,
             DropdownButtonFormField<String>(
               key: ValueKey(line.selected),
               initialValue: line.selected,
@@ -259,7 +273,7 @@ class _FormState extends ConsumerState<RequisitionFormScreen> {
                   ? 'Wet beans needed (kg)'
                   : weight
                   ? 'Quantity (kg)'
-                  : 'Quantity (pieces)',
+                  : 'Quantity',
               readOnly: line.selected == null,
               requiredField: true,
               controller: line.quantity,
@@ -308,16 +322,6 @@ class _FormState extends ConsumerState<RequisitionFormScreen> {
               const Text(
                 'The inventory unit is unavailable. Reload inventory to change this quantity or price.',
               ),
-            Align(
-              alignment: Alignment.centerRight,
-              child: TextButton(
-                onPressed: () => setState(() {
-                  lines.remove(line);
-                  line.dispose();
-                }),
-                child: const Text('Remove item'),
-              ),
-            ),
           ],
         ),
       ),
@@ -333,7 +337,54 @@ class _FormState extends ConsumerState<RequisitionFormScreen> {
       );
     }
     final inventory = ref.watch(catalogProvider);
+    final loadedCatalog = inventory.value;
+    final loadedById = loadedCatalog == null
+        ? <String, InventoryItem>{}
+        : {for (final item in loadedCatalog.items) item.id: item};
+    final estimatedTotal = lines.fold(BigInt.zero, (sum, line) {
+      final item = loadedById[line.selected];
+      final weight =
+          line.selected == wetBeansItemId || item?.unit == InventoryUnit.g;
+      final quantity = weight
+          ? parseKgToGrams(line.quantity.text)
+          : int.tryParse(line.quantity.text);
+      final price = parseCentavos(line.price.text);
+      return quantity == null || quantity <= 0 || price == null
+          ? sum
+          : sum + pricedAmount(quantity, price, weight ? 'kg' : 'pcs');
+    });
     return Scaffold(
+      bottomNavigationBar: loadedCatalog == null
+          ? null
+          : StickyBottomBar(
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          'Estimated total',
+                          style: Theme.of(context).textTheme.bodySmall,
+                        ),
+                        Text(
+                          amountPesos(estimatedTotal),
+                          style: Theme.of(context).textTheme.titleMedium,
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: ElevatedButton(
+                      onPressed: busy ? null : () => save(loadedById),
+                      child: Text(busy ? 'Saving…' : 'Save draft'),
+                    ),
+                  ),
+                ],
+              ),
+            ),
       appBar: AppBar(
         title: Text(
           widget.original == null ? 'Create requisition' : 'Edit draft',
@@ -372,70 +423,75 @@ class _FormState extends ConsumerState<RequisitionFormScreen> {
                         'Choose what is needed and enter the amount. Save the draft, then submit it for manager review.',
                       ),
                       AppSpacing.gap,
-                      DropdownButtonFormField<RequisitionTriggerType>(
-                        initialValue: trigger,
-                        isExpanded: true,
-                        decoration: const InputDecoration(
-                          labelText: 'Reason for request *',
-                        ),
-                        items: [
-                          for (final t in RequisitionTriggerType.values)
-                            DropdownMenuItem(
-                              value: t,
-                              child: Text(triggerLabel(t)),
+                      AppCard(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            const SectionHeader('Request details'),
+                            AppSpacing.gap,
+                            DropdownButtonFormField<RequisitionTriggerType>(
+                              initialValue: trigger,
+                              isExpanded: true,
+                              decoration: const InputDecoration(
+                                labelText: 'Reason for request *',
+                              ),
+                              items: [
+                                for (final t in RequisitionTriggerType.values)
+                                  DropdownMenuItem(
+                                    value: t,
+                                    child: Text(triggerLabel(t)),
+                                  ),
+                              ],
+                              validator: (v) =>
+                                  v == null ? 'Select a trigger type.' : null,
+                              onChanged:
+                                  widget.triggerSourceId != null ||
+                                      widget.original?.header.triggerSourceId !=
+                                          null
+                                  ? null
+                                  : (v) => setState(() => trigger = v),
                             ),
-                        ],
-                        validator: (v) =>
-                            v == null ? 'Select a trigger type.' : null,
-                        onChanged:
-                            widget.triggerSourceId != null ||
-                                widget.original?.header.triggerSourceId != null
-                            ? null
-                            : (v) => setState(() => trigger = v),
-                      ),
-                      AppSpacing.gap,
-                      AppFormField(
-                        label: 'Notes',
-                        controller: notes,
-                        maxLines: 3,
-                      ),
-                      AppSpacing.gap,
-                      Text(
-                        'Items to purchase',
-                        style: Theme.of(context).textTheme.titleMedium,
-                      ),
-                      if (catalog.cached)
-                        const Text('Showing cached inventory.'),
-                      if (trigger == RequisitionTriggerType.lowStockAlert)
-                        TextButton(
-                          onPressed: lowStock.isEmpty
-                              ? null
-                              : () => prefill(lowStock),
-                          child: const Text('Prefill low-stock items'),
+                            AppSpacing.gap,
+                            AppFormField(
+                              label: 'Notes',
+                              controller: notes,
+                              maxLines: 3,
+                            ),
+                          ],
                         ),
-                      for (final line in lines) ...[
-                        AppSpacing.smallGap,
-                        lineCard(line, byId),
-                      ],
-                      Text(
-                        'Estimated total: ${amountPesos(lines.fold(BigInt.zero, (sum, line) {
-                          final item = byId[line.selected];
-                          final weight = line.selected == wetBeansItemId || item?.unit == InventoryUnit.g;
-                          final quantity = weight ? parseKgToGrams(line.quantity.text) : int.tryParse(line.quantity.text);
-                          final price = parseCentavos(line.price.text);
-                          return quantity == null || quantity <= 0 || price == null ? sum : sum + pricedAmount(quantity, price, weight ? 'kg' : 'pcs');
-                        }))}',
-                      ),
-                      TextButton.icon(
-                        onPressed: () => setState(() => lines.add(_FormLine())),
-                        icon: const Icon(Icons.add),
-                        label: const Text('Add item'),
                       ),
                       AppSpacing.gap,
-                      ElevatedButton(
-                        onPressed: busy ? null : () => save(byId),
-                        child: Text(busy ? 'Saving…' : 'Save draft'),
+                      AppCard(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            Text(
+                              'Items to purchase',
+                              style: Theme.of(context).textTheme.titleMedium,
+                            ),
+                            if (catalog.cached)
+                              const Text('Showing cached inventory.'),
+                            if (trigger == RequisitionTriggerType.lowStockAlert)
+                              TextButton(
+                                onPressed: lowStock.isEmpty
+                                    ? null
+                                    : () => prefill(lowStock),
+                                child: const Text('Prefill low-stock items'),
+                              ),
+                            for (final line in lines) ...[
+                              AppSpacing.smallGap,
+                              lineCard(line, byId),
+                            ],
+                            OutlinedButton.icon(
+                              onPressed: () =>
+                                  setState(() => lines.add(_FormLine())),
+                              icon: const Icon(Icons.add),
+                              label: const Text('Add item'),
+                            ),
+                          ],
+                        ),
                       ),
+                      const SizedBox(height: 120),
                     ],
                   ),
                 ),

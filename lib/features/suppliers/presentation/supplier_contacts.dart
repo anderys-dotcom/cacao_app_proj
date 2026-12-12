@@ -25,11 +25,13 @@ class SupplierContacts extends ConsumerWidget {
 
     return Scaffold(
       appBar: AppBar(title: const Text('Supplier contacts')),
-      floatingActionButton: FloatingActionButton.extended(
-        onPressed: () => edit(),
-        icon: const Icon(Icons.person_add_outlined),
-        label: const Text('Add supplier'),
-      ),
+      floatingActionButton: adminId == null
+          ? null
+          : FloatingActionButton.extended(
+              onPressed: () => edit(),
+              icon: const Icon(Icons.person_add_outlined),
+              label: const Text('Add supplier'),
+            ),
       body: StreamBuilder<List<Supplier>>(
         stream: repository.suppliers
             .orderBy('name')
@@ -46,7 +48,13 @@ class SupplierContacts extends ConsumerWidget {
               .where((s) => s.id != 'walkin')
               .toList();
           if (contacts.isEmpty) {
-            return const Center(child: Text('Add your first supplier below.'));
+            return Center(
+              child: Text(
+                adminId == null
+                    ? 'No suppliers yet. Ask an administrator to add one.'
+                    : 'Add a regular or non-regular supplier below.',
+              ),
+            );
           }
           return ListView.builder(
             padding: const EdgeInsets.fromLTRB(12, 12, 12, 100),
@@ -73,7 +81,7 @@ class SupplierContacts extends ConsumerWidget {
                     ].join('\n'),
                   ),
                   trailing: adminId == null
-                      ? const Icon(Icons.edit_outlined)
+                      ? null
                       : IconButton(
                           icon: const Icon(Icons.fact_check_outlined),
                           tooltip: supplier.isApproved
@@ -82,7 +90,7 @@ class SupplierContacts extends ConsumerWidget {
                           onPressed: () =>
                               _changeApproval(context, supplier, adminId),
                         ),
-                  onTap: () => edit(supplier),
+                  onTap: adminId == null ? null : () => edit(supplier),
                 ),
               );
             },
@@ -271,6 +279,10 @@ class _ContactFormState extends State<_ContactForm> {
                 onSaved: (value) => setter(value!.trim()),
               ),
             ],
+            const SizedBox(height: 12),
+            const Text(
+              'For dried-bean purchases, an administrator must approve this supplier after saving the contact.',
+            ),
             const SizedBox(height: 24),
             FilledButton(
               onPressed: saving ? null : save,

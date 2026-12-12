@@ -9,7 +9,9 @@ import '../../../core/staff_session.dart';
 import '../../../core/widgets/app_async_state.dart';
 import '../../../core/widgets/app_feedback.dart';
 import '../../../core/widgets/app_list_row.dart';
-import '../../../core/widgets/status_badge.dart';
+import '../../../core/widgets/record_ui.dart'
+    show StatusChip, requisitionRecordStatus;
+import '../../../core/widgets/procurement_ui.dart';
 import '../../../data/requisitions_repository.dart';
 import '../../../data/weekly_purchasing.dart';
 import '../../../models/firestore_enums.dart';
@@ -150,46 +152,52 @@ class _DetailState extends ConsumerState<RequisitionDetailScreen> {
               (sum, line) => sum + lineAmount(line),
             );
             return ListView(
-              padding: AppSpacing.page,
+              padding: const EdgeInsets.fromLTRB(16, 16, 16, 120),
               children: [
-                Text(
-                  h.requisitionNo,
-                  style: Theme.of(context).textTheme.titleLarge,
-                ),
-                AppSpacing.smallGap,
-                Wrap(
-                  spacing: AppSpacing.small,
-                  children: [
-                    StatusBadge.requisition(h.status),
-                    if (entry.pending) const PendingSyncIcon(),
-                  ],
-                ),
-                AppSpacing.smallGap,
-                Text(
-                  '${dateLabel(h.createdAt.toDate())} · Prepared by ${h.preparedByName}',
-                ),
-                Text('Reason: ${triggerLabel(h.triggerType)}'),
-                if (h.notes.isNotEmpty) Text('Notes: ${h.notes}'),
+                NextStepBanner(switch (h.status) {
+                  RequisitionStatus.draft =>
+                    'Next: check the items and submit this request for review.',
+                  RequisitionStatus.submitted =>
+                    'Next: a manager reviews this request.',
+                  RequisitionStatus.approved => 'Next: open Purchasing to assign a consolidator and supplier.',
+                  RequisitionStatus.denied =>
+                    'Next: send this back for changes or cancel it.',
+                  RequisitionStatus.purchased => 'Next: record deliveries in Receiving, then settle the cash in Purchasing.',
+                  RequisitionStatus.reconciled => 'This purchase is complete.',
+                  RequisitionStatus.cancelled => 'This request was cancelled.',
+                }),
                 AppSpacing.gap,
-                Card(
-                  child: Padding(
-                    padding: AppSpacing.inset,
-                    child: Text(switch (h.status) {
-                      RequisitionStatus.draft => 'Next: check the items and submit this request for review.',
-                      RequisitionStatus.submitted =>
-                        'Next: a manager reviews this request.',
-                      RequisitionStatus.approved =>
-                        'Next: open Purchasing to assign a buyer and supplier.',
-                      RequisitionStatus.denied =>
-                        'Next: send this back for changes or cancel it.',
-                      RequisitionStatus.purchased => 'Next: record deliveries in Receiving, then settle the cash in Purchasing.',
-                      RequisitionStatus.reconciled =>
-                        'This purchase is complete.',
-                      RequisitionStatus.cancelled =>
-                        'This request was cancelled.',
-                    }),
+                AppCard(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        h.requisitionNo,
+                        style: Theme.of(context).textTheme.bodySmall,
+                      ),
+                      const SizedBox(height: 8),
+                      Text(
+                        'Requisition details',
+                        style: Theme.of(context).textTheme.titleLarge,
+                      ),
+                      const SizedBox(height: 8),
+                      Wrap(
+                        spacing: AppSpacing.small,
+                        children: [
+                          StatusChip(status: requisitionRecordStatus(h.status)),
+                          if (entry.pending) const PendingSyncIcon(),
+                        ],
+                      ),
+                      AppSpacing.smallGap,
+                      KeyValueRow('Date', dateLabel(h.createdAt.toDate())),
+                      KeyValueRow('Prepared by', h.preparedByName),
+                      KeyValueRow('Reason', triggerLabel(h.triggerType)),
+                      if (h.notes.isNotEmpty) KeyValueRow('Notes', h.notes),
+                    ],
                   ),
                 ),
+                AppSpacing.gap,
+                RequisitionProgress(status: requisitionRecordStatus(h.status)),
                 AppSpacing.gap,
                 if (h.status == RequisitionStatus.submitted &&
                     actor.role.canReviewRequisitions)
@@ -280,13 +288,12 @@ class _DetailState extends ConsumerState<RequisitionDetailScreen> {
                     AppListRow(
                       title: line.itemName,
                       subtitle:
-                          '${quantityLabel(line.quantityRequested, line.pricingUnit)} × ${priceLabel(line.estimatedUnitPrice, line.pricingUnit)} = ${amountPesos(lineAmount(line))}',
+                          '${quantityLabel(line.quantityRequested, line.pricingUnit)} × ${priceLabel(line.estimatedUnitPrice, line.pricingUnit)} · ${amountPesos(lineAmount(line))}',
                     ),
                     AppSpacing.smallGap,
                   ],
-                  Text(
-                    'Estimated total: ${amountPesos(total!)}',
-                    style: Theme.of(context).textTheme.titleMedium,
+                  AppCard(
+                    child: KeyValueRow('Estimated total', amountPesos(total!)),
                   ),
                   AppSpacing.gap,
                   if (draft) ...[

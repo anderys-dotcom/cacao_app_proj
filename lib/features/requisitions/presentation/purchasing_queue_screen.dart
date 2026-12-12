@@ -37,14 +37,26 @@ class _PurchasingQueueState extends ConsumerState<PurchasingQueueScreen> {
             children: [
               const Text('Choose a request to continue its purchase.'),
               const SizedBox(height: 16),
-              RecordFilterStrip(
-                choices: const [
-                  (RequisitionStatus.approved, 'To purchase'),
-                  (RequisitionStatus.purchased, 'Awaiting completion'),
-                  (RequisitionStatus.reconciled, 'Completed'),
-                ],
-                selected: status,
-                onSelected: (value) => setState(() => status = value!),
+              SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                child: SegmentedButton<RequisitionStatus>(
+                  segments: [
+                    for (final choice in const [
+                      (RequisitionStatus.approved, 'To purchase'),
+                      (RequisitionStatus.purchased, 'Awaiting completion'),
+                      (RequisitionStatus.reconciled, 'Completed'),
+                    ])
+                      ButtonSegment(
+                        value: choice.$1,
+                        label: Text(
+                          '${choice.$2} ${ref.watch(listProvider(choice.$1)).whenOrNull(data: (entries) => entries.length == 50 ? '50+' : '${entries.length}') ?? '…'}',
+                        ),
+                      ),
+                  ],
+                  selected: {status},
+                  onSelectionChanged: (value) =>
+                      setState(() => status = value.first),
+                ),
               ),
               const SizedBox(height: 16),
               Expanded(

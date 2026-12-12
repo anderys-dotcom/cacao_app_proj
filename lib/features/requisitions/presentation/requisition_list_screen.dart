@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/widgets/record_ui.dart';
+import '../../../core/widgets/procurement_ui.dart';
 import '../../../core/theme/app_colors.dart';
 import 'record_helpers.dart';
 import '../../../core/staff_session.dart';
@@ -41,6 +42,30 @@ class _ListState extends ConsumerState<RequisitionListScreen> {
       ),
     );
     return Scaffold(
+      bottomNavigationBar: canCreate
+          ? StickyBottomBar(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  PrimaryButton(
+                    'New requisition',
+                    icon: Icons.add,
+                    onPressed: ready?.hasValue == true ? () => create() : null,
+                  ),
+                  const SizedBox(height: 8),
+                  SecondaryButton(
+                    'Urgent request',
+                    icon: Icons.warning_amber_outlined,
+                    onPressed: ready?.hasValue == true
+                        ? () => create(
+                            trigger: RequisitionTriggerType.urgentRequest,
+                          )
+                        : null,
+                  ),
+                ],
+              ),
+            )
+          : null,
       appBar: AppBar(
         actionsIconTheme: const IconThemeData(color: AppColors.onAppBar),
         title: const Text('Requisitions'),
@@ -101,7 +126,22 @@ class _ListState extends ConsumerState<RequisitionListScreen> {
                   ),
                   data: (entries) => entries.isEmpty
                       ? EmptyState(
-                          message: 'No requisitions for this status.',
+                          message: switch (status) {
+                            null => 'No requisitions yet',
+                            RequisitionStatus.draft => 'No drafts yet',
+                            RequisitionStatus.submitted =>
+                              'No submitted requests yet',
+                            RequisitionStatus.approved =>
+                              'No approved requests yet',
+                            RequisitionStatus.purchased =>
+                              'No purchased requests yet',
+                            RequisitionStatus.reconciled =>
+                              'No completed requests yet',
+                            RequisitionStatus.denied =>
+                              'No rejected requests yet',
+                            RequisitionStatus.cancelled =>
+                              'No cancelled requests yet',
+                          },
                           actionLabel: canCreate ? 'New requisition' : null,
                           onAction: canCreate && ready?.hasValue == true
                               ? () => create()
@@ -128,25 +168,6 @@ class _ListState extends ConsumerState<RequisitionListScreen> {
                         ),
                 ),
               ),
-              if (canCreate) ...[
-                const SizedBox(height: 12),
-                SizedBox(
-                  width: double.infinity,
-                  child: ElevatedButton.icon(
-                    icon: const Icon(Icons.add),
-                    label: const Text('New requisition'),
-                    onPressed: ready?.hasValue == true ? () => create() : null,
-                  ),
-                ),
-                TextButton(
-                  onPressed: ready?.hasValue == true
-                      ? () => create(
-                          trigger: RequisitionTriggerType.urgentRequest,
-                        )
-                      : null,
-                  child: const Text('Urgent request'),
-                ),
-              ],
             ],
           ),
         ),
