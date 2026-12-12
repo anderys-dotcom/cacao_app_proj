@@ -33,6 +33,7 @@ final _cardPurchaseProvider = FutureProvider.autoDispose
       final assignments = await ref.watch(assignmentsProvider(id).future);
       final suppliers = assignments
           .map((e) => e.supplierName)
+          .where((name) => name.isNotEmpty)
           .where((e) => e.trim().isNotEmpty)
           .toSet()
           .toList();

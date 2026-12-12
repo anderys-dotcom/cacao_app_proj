@@ -6,7 +6,7 @@ TSAMSI is an Android Flutter app for staff at a cacao cooperative or tablea prod
 
 ## Run the app
 
-Use Flutter with Dart `^3.14.0`, an Android toolchain compatible with the project's Java and Kotlin target of 17, and an Android device or emulator. The package is `cacao_app_prototype`, version `1.0.0+1`. Run these commands from the project root and replace `ANDROID_DEVICE_ID` with the ID listed by Flutter. [Package manifest](pubspec.yaml) · [Android build configuration](android/app/build.gradle.kts)
+Use Flutter with Dart `^3.14.0`, an Android toolchain compatible with the project's Java and Kotlin target of 17, and an Android device or emulator. The package is `cacao_app_prototype`, version `1.0.0+4`. Run these commands from the project root and replace `ANDROID_DEVICE_ID` with the ID listed by Flutter. [Package manifest](pubspec.yaml) · [Android build configuration](android/app/build.gradle.kts)
 
 ```sh
 flutter doctor

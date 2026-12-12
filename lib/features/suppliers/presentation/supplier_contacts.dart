@@ -5,6 +5,7 @@ import '../../../core/staff_session.dart';
 import '../../../data/suppliers_repository.dart';
 import '../../../models/firestore_enums.dart';
 import '../../../models/supplier.dart';
+import 'supplier_management_screen.dart';
 
 class SupplierContacts extends ConsumerWidget {
   const SupplierContacts(this.repository, {super.key});
@@ -14,6 +15,7 @@ class SupplierContacts extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final staff = ref.watch(staffProvider).value;
     final adminId = staff?.role == UserRole.admin ? staff?.uid : null;
+    if (adminId != null) return SupplierManagementScreen(repository);
     void edit([Supplier? supplier]) {
       Navigator.push(
         context,

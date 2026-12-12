@@ -21,6 +21,7 @@ import '../../inventory/wet_locations.dart';
 import '../../../models/fermentation_batch.dart';
 import '../../../models/firestore_enums.dart';
 import '../../requisitions/presentation/delivery_history.dart';
+import '../../suppliers/presentation/supplier_type_chip.dart';
 
 final _receivingItemProvider = FutureProvider.autoDispose.family(
   (ref, String id) => ref.watch(inventoryProvider).getInventoryItem(id),
@@ -38,6 +39,7 @@ class ReceivingScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final staff = ref.watch(staffProvider).value;
     final queue = ref.watch(receivingQueueProvider);
+    final suppliers = ref.watch(partnersProvider).value?.suppliers;
     return Scaffold(
       appBar: AppBar(
         actionsIconTheme: const IconThemeData(color: AppColors.onAppBar),
@@ -102,7 +104,7 @@ class ReceivingScreen extends ConsumerWidget {
                           Icons.chevron_right,
                           color: AppColors.textSecondary,
                         ),
-                        subtitle: Row(
+                        subtitle: entry.assignment.isDryPurchase ? null : Row(
                           children: [
                             const Icon(
                               Icons.person_outline,
@@ -116,6 +118,8 @@ class ReceivingScreen extends ConsumerWidget {
                                 overflow: TextOverflow.ellipsis,
                               ),
                             ),
+                            if (suppliers?.any((s) => s.id == entry.assignment.supplierId && s.isNonRegular) == true)
+                              SupplierTypeChip(suppliers!.firstWhere((s) => s.id == entry.assignment.supplierId), compact: true),
                           ],
                         ),
                         code: entry.header.requisitionNo,
@@ -417,7 +421,11 @@ class _ReceivingDetailState extends ConsumerState<ReceivingDetailScreen> {
                   style: Theme.of(context).textTheme.titleLarge,
                 ),
                 const SizedBox(height: 8),
-                KeyValueRow('Supplier', entry.assignment.supplierName),
+                if (receipt.isWetBeans) ...[
+                  KeyValueRow('Supplier', entry.assignment.supplierName),
+                  if (ref.watch(partnersProvider).value?.suppliers.any((s) => s.id == entry.assignment.supplierId && s.isNonRegular) == true)
+                    SupplierTypeChip(ref.watch(partnersProvider).value!.suppliers.firstWhere((s) => s.id == entry.assignment.supplierId), compact: true),
+                ],
                 KeyValueRow('Requisition', entry.header.requisitionNo),
                 KeyValueRow('Receipt', receipt.receiptNo),
                 RecordProgress(
@@ -991,7 +999,7 @@ class _DryStorageScreenState extends ConsumerState<DryStorageScreen> {
               ListTile(
                 title: Text('Rack ${doc.data()['storageLocation']}'),
                 subtitle: Text(
-                  '${doc.data()['supplierName']} · ${formatKg(doc.data()['weightG'] as int)} kg received\n'
+                  '${formatKg(doc.data()['weightG'] as int)} kg received\n'
                   '${doc.data()['batchCode']}',
                 ),
               ),

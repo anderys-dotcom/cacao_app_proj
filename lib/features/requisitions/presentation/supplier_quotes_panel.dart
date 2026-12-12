@@ -211,7 +211,7 @@ class _SupplierQuotesPanelState extends ConsumerState<SupplierQuotesPanel> {
     final a = widget.assignment;
     final partners = ref.watch(partnersProvider);
     final sellers =
-        partners.value?.suppliers.where((s) => s.isApproved).toList() ??
+        partners.value?.suppliers.where((s) => s.isApproved && s.isActive).toList() ??
         <Supplier>[];
     final key = (id: widget.requisitionId, assignmentId: a.id);
     final quotes = ref.watch(_quotesProvider(key));

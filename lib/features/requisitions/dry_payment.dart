@@ -55,7 +55,7 @@ class DryPayment {
           pickup.requisitionId != requisitionId ||
           pickup.assignmentId != assignment.id ||
           pickup.quoteId != quoteId ||
-          inspection.supplierId != assignment.supplierId) {
+          (assignment.supplierId.isNotEmpty && inspection.supplierId != assignment.supplierId)) {
         return null;
       }
       accepted += eligibleDryWeight(pickup.result);

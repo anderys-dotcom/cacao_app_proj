@@ -17,7 +17,8 @@ import '../../../models/supplier.dart';
 import '../../../models/requisition_item.dart';
 import '../requisition_providers.dart';
 import 'requisition_assignment_screen.dart';
-import '../../suppliers/presentation/supplier_contacts.dart';
+import '../../suppliers/presentation/supplier_management_screen.dart';
+import '../../suppliers/presentation/supplier_type_chip.dart';
 
 class RequisitionPurchasingScreen extends ConsumerStatefulWidget {
   const RequisitionPurchasingScreen(this.id, {super.key});
@@ -30,11 +31,12 @@ class RequisitionPurchasingScreen extends ConsumerStatefulWidget {
 class _PurchasingState extends ConsumerState<RequisitionPurchasingScreen> {
   final form = GlobalKey<FormState>();
   String? consolidatorId, supplierId, dryLineId;
+  String supplierSearch = '';
   bool busy = false;
 
   Future<void> assign(
     Consolidator consolidator,
-    Supplier supplier,
+    Supplier? supplier,
     RequisitionItem? dryLine,
   ) async {
     if (busy || !form.currentState!.validate()) return;
@@ -44,7 +46,7 @@ class _PurchasingState extends ConsumerState<RequisitionPurchasingScreen> {
     if (!await confirmAction(
           context,
           'Assign consolidator?',
-          '${consolidator.name} will buy from ${supplier.name}.',
+          supplier == null ? '${consolidator.name} will buy dried beans.' : '${consolidator.name} will buy from ${supplier.name}.',
           'Assign',
         ) ||
         !mounted) {
@@ -214,28 +216,6 @@ class _PurchasingState extends ConsumerState<RequisitionPurchasingScreen> {
                                       const Text(
                                         'No active consolidators. Ask an administrator to add one.',
                                       ),
-                                    if (actor?.role == UserRole.admin) ...[
-                                      OutlinedButton.icon(
-                                        onPressed: () async {
-                                          await Navigator.push(
-                                            context,
-                                            MaterialPageRoute<void>(
-                                              builder: (_) => SupplierContacts(
-                                                ref.read(suppliersProvider),
-                                              ),
-                                            ),
-                                          );
-                                          ref.invalidate(partnersProvider);
-                                        },
-                                        icon: const Icon(
-                                          Icons.person_add_outlined,
-                                        ),
-                                        label: const Text(
-                                          'Add or approve supplier',
-                                        ),
-                                      ),
-                                      AppSpacing.gap,
-                                    ],
                                     if (dryLines.isNotEmpty) ...[
                                       DropdownButtonFormField<String>(
                                         initialValue: dryLine?.id,
@@ -291,39 +271,55 @@ class _PurchasingState extends ConsumerState<RequisitionPurchasingScreen> {
                                           : null,
                                     ),
                                     AppSpacing.gap,
-                                    DropdownButtonFormField<String>(
+                                    if (dryLine == null && !needsDrySelection && data.suppliers.where((s) => s.isActive).length > 12)
+                                      TextField(
+                                        decoration: const InputDecoration(labelText: 'Search suppliers', prefixIcon: Icon(Icons.search)),
+                                        onChanged: (value) => setState(() => supplierSearch = value),
+                                      ),
+                                    if (dryLine == null && !needsDrySelection) DropdownButtonFormField<String>(
                                       isExpanded: true,
-                                      key: ValueKey(dryLineId),
+                                      key: ValueKey('${dryLineId ?? ''}_${supplierId ?? ''}_${data.suppliers.length}'),
                                       initialValue:
                                           data.suppliers.any(
                                             (s) =>
                                                 s.id == supplierId &&
-                                                (dryLine == null ||
-                                                    s.isApproved),
+                                                s.isActive,
                                           )
                                           ? supplierId
                                           : null,
-                                      decoration: InputDecoration(
-                                        labelText: dryLine == null
-                                            ? 'Supplier *'
-                                            : 'Approved dried-bean seller *',
-                                      ),
+                                      decoration: const InputDecoration(labelText: 'Supplier *'),
                                       items: [
-                                        for (final s in data.suppliers.where(
-                                          (s) =>
-                                              dryLine == null || s.isApproved,
-                                        ))
+                                        for (final group in ['regular', 'non_regular']) ...[
+                                          DropdownMenuItem<String>(enabled: false, value: 'header_$group',
+                                            child: Text(group == 'regular' ? 'Regular suppliers' : 'Non-regular suppliers')),
+                                        for (final s in data.suppliers.where((s) => s.isActive &&
+                                            s.supplierType == group && (s.id == supplierId || s.name.toLowerCase().contains(supplierSearch.trim().toLowerCase()))))
                                           DropdownMenuItem(
                                             value: s.id,
-                                            child: Text(s.name),
+                                            child: Row(children: [Expanded(child: Text(s.name, overflow: TextOverflow.ellipsis)),
+                                              if (s.isNonRegular) SupplierTypeChip(s, compact: true)]),
                                           ),
+                                        ],
+                                        if (actor?.role == UserRole.admin)
+                                          const DropdownMenuItem(value: 'add_supplier', child: Text('+ Add new supplier')),
                                       ],
-                                      onChanged: (id) =>
-                                          setState(() => supplierId = id),
+                                      onChanged: (id) async {
+                                        if (id == 'add_supplier') {
+                                          final added = await openSupplierForm(context, ref.read(suppliersProvider), sheet: true);
+                                          if (added == null || !mounted) return;
+                                          ref.invalidate(partnersProvider);
+                                          await ref.read(partnersProvider.future);
+                                          if (mounted) setState(() => supplierId = added);
+                                        } else {
+                                          setState(() => supplierId = id);
+                                        }
+                                      },
                                       validator: (id) => id == null
                                           ? 'Select a supplier.'
                                           : null,
                                     ),
+                                    if (dryLine == null && actor?.role != UserRole.admin)
+                                      const Text('Supplier not listed? Ask an admin to add them.'),
                                     AppSpacing.gap,
                                     PrimaryButton(
                                       'Assign consolidator',
@@ -334,25 +330,22 @@ class _PurchasingState extends ConsumerState<RequisitionPurchasingScreen> {
                                               requestLines == null ||
                                               (needsDrySelection &&
                                                   dryLine == null) ||
-                                              !data.suppliers.any(
+                                              (!selectedDryPurchase && !data.suppliers.any(
                                                 (s) =>
                                                     s.id == supplierId &&
-                                                    (dryLine == null ||
-                                                        s.isApproved),
-                                              )
+                                                    s.isActive,
+                                              ))
                                           ? null
                                           : () => assign(
                                               data.consolidators.firstWhere(
                                                 (c) => c.id == consolidatorId,
                                               ),
-                                              data.suppliers.firstWhere(
-                                                (s) => s.id == supplierId,
-                                              ),
+                                              selectedDryPurchase ? null : data.suppliers.firstWhere((s) => s.id == supplierId),
                                               dryLine,
                                             ),
                                     ),
                                     if (consolidatorId == null ||
-                                        supplierId == null ||
+                                        (!selectedDryPurchase && supplierId == null) ||
                                         (needsDrySelection && dryLine == null))
                                       Text(
                                         'Choose a consolidator${needsDrySelection && dryLine == null ? ', purchase line' : ''} and supplier.',
@@ -395,6 +388,9 @@ class _PurchasingState extends ConsumerState<RequisitionPurchasingScreen> {
                                   AssignmentStatus.issued => 'Cash issued',
                                   AssignmentStatus.reconciled => 'Settled',
                                 }}',
+                            footer: !a.isDryPurchase && partners.value?.suppliers.any((s) => s.id == a.supplierId && s.isNonRegular) == true
+                                ? SupplierTypeChip(partners.value!.suppliers.firstWhere((s) => s.id == a.supplierId), compact: true)
+                                : null,
                             onTap: () => Navigator.push(
                               context,
                               MaterialPageRoute(

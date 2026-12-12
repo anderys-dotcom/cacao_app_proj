@@ -569,9 +569,9 @@ test('purchasing requires paired assignment, cash, receipt and one reconciliatio
   const receiving = receipt + '/receivings/'+deliveryId;
   const delivery = [
     write(receiving,{quantity:3,recordedBy:admin.uid,receivedAt:ts,note:'Partial delivery',
-      beanType:'dry',supplierId:'walkin',purchaseWeightG:5,varianceG:-2,varianceType:'shortage',
+      beanType:'dry',purchaseWeightG:5,varianceG:-2,varianceType:'shortage',
       discrepancyStatus:'open',discrepancyNote:'Partial delivery',storageLocation:'Rack R-03',storageBatchId:deliveryId}),
-    write('storageBatches/'+deliveryId,{batchCode:'DR-'+deliveryId,supplierId:'walkin',supplierName:'Walk-in market',
+    write('storageBatches/'+deliveryId,{batchCode:'DR-'+deliveryId,
       receiptPath:receipt,receivingId:deliveryId,weightG:3,storageLocation:'Rack R-03',receivedAt:ts,
       status:'stored',stockMovementId:movementId,discrepancyG:-2,recordedBy:admin.uid}),
     write(receipt,{receivedQuantity:3,lastReceivingId:deliveryId},true),
@@ -633,9 +633,13 @@ test('seller approval is admin-only and defect summaries require a matching insp
   const supplierId = 'seller-' + code;
   const supplier = 'suppliers/' + supplierId;
   const inspectionId = 'inspection-' + code;
-  const contact = {name:'Dry bean supplier',isRegular:true,isApproved:false};
+  const contact = {name:'Dry bean supplier',nameLower:'dry bean supplier',supplierType:'regular',
+    isRegular:true,isActive:true,isApproved:false,createdBy:admin.uid};
   await check(commit(buyer.token,write(supplier,{...contact,isApproved:true})),403);
-  await check(commit(buyer.token,write(supplier,contact)));
+  const createContact = write(supplier,contact);
+  createContact.updateTransforms = ['createdAt','updatedAt'].map(fieldPath => ({fieldPath,setToServerValue:'REQUEST_TIME'}));
+  await check(commit(buyer.token,createContact),403);
+  await check(commit(admin.token,createContact));
   const approval = actor => {
     const change = write(supplier,{
       isApproved:true,approvedBy:actor.uid,approvalNote:'Verified seller',
@@ -705,7 +709,7 @@ test('dry quotes require approved sellers, paired signed selection, and receipt 
       {name:seller.supplierName,isRegular:false,isApproved:seller !== blockedSupplier})),
   ));
 
-  const newAssignment = (seller) => write(assignment,{...seller,consolidatorId:'dry-buyer',
+  const newAssignment = (seller) => write(assignment,{...(seller === blockedSupplier ? seller : {}),consolidatorId:'dry-buyer',
     consolidatorName:'Luis Santos',assignedAt:ts,status:'assigned',receiptIds:[],
     dryLineId:'line',dryItemId:'beans'});
   const headerUpdate = write(path,{assignmentIds:['dry'],openAssignmentCount:1,lastAssignmentId:'dry',revision:4},true);
@@ -727,7 +731,7 @@ test('dry quotes require approved sellers, paired signed selection, and receipt 
   const issueLog = assignmentLog(rid,'dry',buyer,'issue_cash','issue',{amountIssued:200000,cashierName:'Cashier'});
   await check(commit(buyer.token,issue,issueLog),403);
   const terms = {status:'agreed',quantityG:18000,pricePerKg:10000,agreedAt:ts,agreementReference:'Signed quote Q-27'};
-  const selected = write(assignment,{...alternateSupplier,agreedQuoteId:'alternate',agreedQuantityG:18000,agreedPricePerKg:10000},true);
+  const selected = write(assignment,{agreedQuoteId:'alternate',agreedQuantityG:18000,agreedPricePerKg:10000},true);
   await check(commit(buyer.token,selected),403);
   await check(commit(buyer.token,write(quote,terms,true)),403);
   await check(commit(buyer.token,write(quote,{...terms,agreementReference:' '},true),selected),403);

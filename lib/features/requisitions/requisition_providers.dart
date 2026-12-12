@@ -10,6 +10,7 @@ import '../../data/suppliers_repository.dart';
 import '../../models/firestore_enums.dart';
 import '../../models/inspection.dart';
 import '../../models/requisition_assignment.dart';
+import '../../models/supplier_quote.dart';
 import '../../models/assignment_receipt.dart';
 import '../../models/requisition_review.dart';
 import '../../models/scan.dart';
@@ -75,6 +76,9 @@ final inventoryProvider = Provider(
 );
 final suppliersProvider = Provider(
   (ref) => SuppliersRepository(ref.watch(firestoreProvider)),
+);
+final agreedSellerQuoteProvider = FutureProvider.autoDispose.family<SupplierQuote?, ({String requisitionId, String assignmentId, String quoteId})>(
+  (ref, key) => ref.watch(requisitionsProvider).getAssignmentQuote(key.requisitionId, key.assignmentId, key.quoteId),
 );
 final partnersProvider = FutureProvider.autoDispose(
   (ref) => ref.watch(suppliersProvider).loadPartners(),

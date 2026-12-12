@@ -378,7 +378,7 @@ class _AssignmentSummary extends ConsumerWidget {
     return AppListRow(
       title: assignment.consolidatorName,
       subtitle:
-          '${assignment.supplierName} · ${assignment.status.wireValue}'
+          '${assignment.isDryPurchase ? 'Dried beans' : assignment.supplierName} · ${assignment.status.wireValue}'
           '${assignment.amountIssued == null ? '' : ' · Cash ${pesos(assignment.amountIssued!)}'}',
       onTap: () => Navigator.push(
         context,

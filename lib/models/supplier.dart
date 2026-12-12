@@ -17,6 +17,14 @@ class Supplier {
     this.defectRateBps,
     this.defectSampleCount,
     this.lastInspectionAt,
+    this.supplierType = 'regular',
+    this.isActive = true,
+    this.contactNumber,
+    this.notes,
+    this.createdBy,
+    this.createdAt,
+    this.updatedAt,
+    this.nameLower,
   });
 
   final String id;
@@ -32,6 +40,16 @@ class Supplier {
   final int? defectRateBps;
   final int? defectSampleCount;
   final Timestamp? lastInspectionAt;
+  final String supplierType;
+  final bool isActive;
+  final String? contactNumber;
+  final String? notes;
+  final String? createdBy;
+  final Timestamp? createdAt;
+  final Timestamp? updatedAt;
+  final String? nameLower;
+  bool get isNonRegular => supplierType == 'non_regular';
+  String? get displayContact => contactNumber ?? phone;
 
   factory Supplier.fromFirestore(
     DocumentSnapshot<Map<String, dynamic>> snapshot, [
@@ -56,6 +74,14 @@ class Supplier {
       currentGrade: data['currentGrade'] == null
           ? null
           : SupplierGrade.values.byWireValue(data['currentGrade'] as String),
+      supplierType: data['supplierType'] as String? ?? 'regular',
+      isActive: data['isActive'] as bool? ?? true,
+      contactNumber: data['contactNumber'] as String?,
+      notes: data['notes'] as String?,
+      createdBy: data['createdBy'] as String?,
+      createdAt: data['createdAt'] as Timestamp?,
+      updatedAt: data['updatedAt'] as Timestamp?,
+      nameLower: data['nameLower'] as String?,
     );
   }
 
@@ -72,5 +98,13 @@ class Supplier {
     if (defectSampleCount != null) 'defectSampleCount': defectSampleCount,
     if (lastInspectionAt != null) 'lastInspectionAt': lastInspectionAt,
     'currentGrade': currentGrade?.wireValue,
+    'supplierType': supplierType,
+    'isActive': isActive,
+    if (contactNumber != null) 'contactNumber': contactNumber,
+    if (notes != null) 'notes': notes,
+    if (createdBy != null) 'createdBy': createdBy,
+    if (createdAt != null) 'createdAt': createdAt,
+    if (updatedAt != null) 'updatedAt': updatedAt,
+    if (nameLower != null) 'nameLower': nameLower,
   };
 }

@@ -64,8 +64,9 @@ service cloud.firestore {
     }
     function matchesAgreedQuote(assignment, quote) {
       return quote.status == 'agreed'
-        && assignment.supplierId == quote.supplierId
-        && assignment.supplierName == quote.supplierName
+        && (assignment.get('supplierId', null) == null
+          || (assignment.supplierId == quote.supplierId
+            && assignment.supplierName == quote.supplierName))
         && assignment.agreedQuantityG == quote.quantityG
         && assignment.agreedPricePerKg == quote.pricePerKg;
     }
@@ -729,6 +730,10 @@ service cloud.firestore {
         function quotePath(quoteId) {
           return /databases/$(database)/documents/requisitions/$(id)/assignments/$(assignmentId)/quotes/$(quoteId);
         }
+        function sellerId(data) {
+          return isDryAssignment(data) && data.get('supplierId', null) == null
+            ? get(quotePath(data.agreedQuoteId)).data.supplierId : data.supplierId;
+        }
         function advancesPickupInspection(after) {
           let path = inspectionPath(after.latestPickupInspectionId);
           let inspection = getAfter(path).data;
@@ -750,7 +755,7 @@ service cloud.firestore {
           let line = get(/databases/$(database)/documents/requisitions/$(id)/items/$(data.dryLineId)).data;
           return data.dryLineId in parentBefore().itemIds
             && line.kind == 'dryBeans' && line.itemId == data.dryItemId
-            && isDriedBeans(data.dryItemId) && approvedSeller(data.supplierId);
+            && isDriedBeans(data.dryItemId) && !data.keys().hasAny(['supplierId','supplierName']);
         }
         function selectQuote(before, after) {
           let path = quotePath(after.agreedQuoteId);
@@ -759,6 +764,7 @@ service cloud.firestore {
             && !('agreedQuoteId' in before)
             && after.diff(before).affectedKeys().hasOnly([
               'supplierId','supplierName','agreedQuoteId','agreedQuantityG','agreedPricePerKg'])
+            && (before.get('supplierId', null) != null || !after.keys().hasAny(['supplierId','supplierName']))
             && get(path).data.status == 'requested'
             && matchesAgreedQuote(after, getAfter(path).data);
         }
@@ -781,7 +787,9 @@ service cloud.firestore {
               (!isDryAssignment(data) && data.wetPickupInspectionId is string
                 && data.wetPickupInspectionId.matches('^[^/]{1,120}$')))
             && data.consolidatorId is string && data.consolidatorName is string
-            && data.supplierId is string && data.supplierName is string
+            && (isDryAssignment(data)
+              ? (data.get('supplierId', null) == null || (data.supplierId is string && data.supplierName is string))
+              : data.supplierId is string && data.supplierName is string)
             && data.assignedAt is timestamp && data.status in ['assigned','issued','reconciled']
             && (!('receiptTotalCentavos' in data) ||
               (data.receiptTotalCentavos is int && data.receiptTotalCentavos >= 0
@@ -844,7 +852,7 @@ service cloud.firestore {
           return inspection.stage == 'pickup' && inspection.beanType == 'dry'
             && inspection.requisitionId == id && inspection.assignmentId == assignmentId
             && inspection.quoteId == assignment.agreedQuoteId
-            && inspection.supplierId == assignment.supplierId
+            && inspection.supplierId == sellerId(assignment)
             && inspection.replacementRequired == false
             && inspection.acceptedThroughG is int && inspection.acceptedThroughG >= 0;
         }
@@ -890,7 +898,10 @@ service cloud.firestore {
           && !request.resource.data.keys().hasAny(['cashDifferenceCentavos','cashOverrideBy','cashOverrideReason'])
           && request.resource.data.consolidatorName == get(/databases/$(database)/documents/consolidators/$(request.resource.data.consolidatorId)).data.name
           && get(/databases/$(database)/documents/consolidators/$(request.resource.data.consolidatorId)).data.isActive == true
-          && request.resource.data.supplierName == getAfter(/databases/$(database)/documents/suppliers/$(request.resource.data.supplierId)).data.name;
+          && (isDryAssignment(request.resource.data)
+            ? !request.resource.data.keys().hasAny(['supplierId','supplierName'])
+            : request.resource.data.supplierName == getAfter(/databases/$(database)/documents/suppliers/$(request.resource.data.supplierId)).data.name
+              && getAfter(/databases/$(database)/documents/suppliers/$(request.resource.data.supplierId)).data.get('isActive', true) == true);
         allow update: if isStaff() && validAssignment(request.resource.data)
           && (('latestPickupInspectionId' in request.resource.data &&
             request.resource.data.diff(resource.data).affectedKeys().hasOnly(['latestPickupInspectionId']) &&
@@ -902,7 +913,7 @@ service cloud.firestore {
             selectQuote(resource.data, request.resource.data))
           || (resource.data.status == 'assigned' && request.resource.data.status == 'issued'
             && (!isDryAssignment(resource.data) ||
-              (approvedSeller(resource.data.supplierId)
+              (approvedSeller(get(quotePath(resource.data.agreedQuoteId)).data.supplierId)
                 && resource.data.agreedQuoteId is string
                 && matchesAgreedQuote(resource.data, get(quotePath(resource.data.agreedQuoteId)).data)))
             && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
@@ -913,7 +924,7 @@ service cloud.firestore {
             && request.resource.data.issuedByName is string && request.resource.data.issuedByName.matches('.*[^\\s].*')
             && request.resource.data.issuedRecordedBy == request.auth.uid
             && request.resource.data.issuedAt is timestamp
-            && (get(/databases/$(database)/documents/suppliers/$(resource.data.supplierId)).data.isRegular == true
+            && (get(supplierPath(sellerId(resource.data))).data.isRegular == true
               ? (request.resource.data.acknowledgmentReceiptNo is string && request.resource.data.acknowledgmentReceiptNo.matches('.*[^\\s].*'))
               : request.resource.data.acknowledgmentReceiptNo == null))
           || (resource.data.status == 'issued' && request.resource.data.status == 'issued'
@@ -967,6 +978,7 @@ service cloud.firestore {
             && request.resource.data.keys().hasOnly(['supplierId','supplierName','quantityG','pricePerKg','status','notes','recordedBy','createdAt'])
             && request.resource.data.status == 'requested' && validTerms(request.resource.data)
             && approvedSeller(request.resource.data.supplierId)
+            && get(supplierPath(request.resource.data.supplierId)).data.get('isActive', true) == true
             && request.resource.data.supplierName == get(supplierPath(request.resource.data.supplierId)).data.name
             && isOwner(request.resource.data.recordedBy)
             && request.resource.data.createdAt is timestamp
@@ -1140,7 +1152,8 @@ service cloud.firestore {
               return !(wet || dry)
                 ? !data.keys().hasAny(['beanType','supplierId','purchaseWeightG','varianceG','varianceType','discrepancyStatus','discrepancyNote','storageLocation','storageBatchId'])
                 : data.beanType == (wet ? 'wet' : 'dry')
-                  && data.supplierId == shipment.supplierId
+                  && (wet ? data.supplierId == shipment.supplierId
+                    : !('supplierId' in data))
                   && data.purchaseWeightG is int && data.purchaseWeightG > 0
                   && data.purchaseWeightG == receipt.quantity - receipt.get('receivedQuantity', 0)
                   && data.varianceG is int && data.varianceG == data.quantity - data.purchaseWeightG
@@ -1357,7 +1370,7 @@ service cloud.firestore {
           && data.receivingId == batchId && !exists(receiving)
           && data.recordedBy == request.auth.uid && data.recordedBy == delivery.recordedBy
           && data.weightG == delivery.quantity && data.receivedAt == delivery.receivedAt
-          && data.supplierId == delivery.supplierId && data.supplierName == get(assignment).data.supplierName
+          && !data.keys().hasAny(['supplierId','supplierName'])
           && data.storageLocation == delivery.storageLocation && data.discrepancyG == delivery.varianceG
           && data.status == 'stored' && delivery.beanType == 'dry' && delivery.storageBatchId == batchId
           && data.stockMovementId == 'purchase_' + parts[3] + '_' + batchId
@@ -1582,6 +1595,17 @@ service cloud.firestore {
           && (data.get('phone', null) == null || (data.phone is string && data.phone.size() <= 50))
           && (data.get('address', null) == null || (data.address is string && data.address.size() <= 250));
       }
+      function managedFields(data) {
+        return contactFields(data)
+          && data.name.size() >= 2 && data.name.size() <= 80
+          && data.supplierType in ['regular', 'non_regular']
+          && data.isActive is bool
+          && data.nameLower is string && data.nameLower.size() >= 2 && data.nameLower.size() <= 80
+          && data.get('contactNumber', '') is string
+          && data.get('contactNumber', '').matches('^(|09[0-9]{9}|\\+639[0-9]{9})$')
+          && data.get('notes', '') is string && data.get('notes', '').size() <= 300
+          && data.updatedAt == request.time;
+      }
       function validQualitySummary(data) {
         let path = /databases/$(database)/documents/inspections/$(data.lastQualityWriteId);
         let inspection = getAfter(path).data;
@@ -1595,13 +1619,15 @@ service cloud.firestore {
             || data.lastInspectionAt >= resource.data.lastInspectionAt);
       }
       allow read: if isStaff();
-      allow create: if isStaff() && contactFields(request.resource.data)
-        && request.resource.data.keys().hasOnly(['name','isRegular','phone','address','isApproved','currentGrade'])
+      allow create: if isAdmin() && supplierId != 'walkin' && managedFields(request.resource.data)
+        && request.resource.data.keys().hasOnly(['name','nameLower','supplierType','isRegular','isActive','phone','contactNumber','address','notes','createdBy','createdAt','updatedAt','isApproved','currentGrade'])
+        && request.resource.data.createdBy == request.auth.uid
+        && request.resource.data.createdAt == request.time
         && request.resource.data.get('isApproved', false) == false
         && request.resource.data.get('currentGrade', null) == null;
       allow update: if isStaff() && (
-        (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name','phone','address','isRegular'])
-          && contactFields(request.resource.data))
+        (isAdmin() && supplierId != 'walkin' && managedFields(request.resource.data)
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name','nameLower','supplierType','isRegular','isActive','phone','contactNumber','address','notes','updatedAt']))
         || (isAdmin() && supplierId != 'walkin'
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['isApproved','approvedBy','approvedAt','approvalNote'])
           && request.resource.data.isApproved is bool && isOwner(request.resource.data.approvedBy)
@@ -1610,6 +1636,17 @@ service cloud.firestore {
           && request.resource.data.approvalNote.size() > 0 && request.resource.data.approvalNote.size() <= 500)
         || (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['currentGrade','defectRateBps','defectSampleCount','lastInspectionAt','lastQualityWriteId'])
           && validQualitySummary(request.resource.data)));
+      allow delete: if false;
+    }
+    match /supplierNameKeys/{key} {
+      allow read: if isStaff();
+      allow create: if isAdmin()
+        && request.resource.data.keys().hasOnly(['supplierId','nameLower'])
+        && request.resource.data.supplierId is string
+        && request.resource.data.nameLower is string;
+      allow update: if isAdmin()
+        && request.resource.data == resource.data;
+      allow delete: if isAdmin();
     }
     match /inspections/{id} {
       function validInspection(data) {
@@ -1651,7 +1688,8 @@ service cloud.firestore {
         let quote = /databases/$(database)/documents/requisitions/$(data.requisitionId)/assignments/$(data.assignmentId)/quotes/$(data.quoteId);
         return assignment.dryItemId is string && assignment.status in ['assigned','issued']
           && !('dryPaymentInspectionId' in getAfter(path).data)
-          && data.quoteId == assignment.agreedQuoteId && data.supplierId == assignment.supplierId
+          && data.quoteId == assignment.agreedQuoteId
+          && data.supplierId == get(quote).data.supplierId
           && data.consolidatorName == assignment.consolidatorName
           && data.supplierName == getAfter(/databases/$(database)/documents/suppliers/$(data.supplierId)).data.name
           && matchesAgreedQuote(assignment, get(quote).data)
@@ -1883,7 +1921,7 @@ service cloud.firestore {
     // Firestore grants access if any matching rule allows it.
     // Exclude the protected collections and everything beneath them.
     match /{collection}/{document=**} {
-      allow read, write: if !(collection in ['users', 'settings', 'usernames', 'activityLogs', 'alerts', 'deviceCodes', 'requisitions', 'scans', 'stockMovements', 'inventoryItems', 'fermentationBatches', 'stockCounts', 'productionRuns', 'dryingRuns', 'forecasts', 'consolidators', 'cashiers', 'storageBatches', 'suppliers', 'inspections', 'stockpileAlerts', 'weeklyPurchaseReminders'])
+      allow read, write: if !(collection in ['users', 'settings', 'usernames', 'activityLogs', 'alerts', 'deviceCodes', 'requisitions', 'scans', 'stockMovements', 'inventoryItems', 'fermentationBatches', 'stockCounts', 'productionRuns', 'dryingRuns', 'forecasts', 'consolidators', 'cashiers', 'storageBatches', 'suppliers', 'supplierNameKeys', 'inspections', 'stockpileAlerts', 'weeklyPurchaseReminders'])
                          && isStaff();
     }
   }

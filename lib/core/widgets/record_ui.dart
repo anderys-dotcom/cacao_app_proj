@@ -64,13 +64,14 @@ Color statusColor(RecordStatus status) => switch (status) {
 };
 
 class StatusChip extends StatelessWidget {
-  const StatusChip({super.key, required this.status, this.labelOverride});
+  const StatusChip({super.key, required this.status, this.labelOverride, this.colorOverride});
   final RecordStatus status;
   final String? labelOverride;
+  final Color? colorOverride;
 
   @override
   Widget build(BuildContext context) {
-    final color = statusColor(status);
+    final color = colorOverride ?? statusColor(status);
     final (label, icon) = switch (status) {
       RecordStatus.draft => ('Draft', Icons.edit_outlined),
       RecordStatus.submitted => ('Submitted', Icons.send_outlined),

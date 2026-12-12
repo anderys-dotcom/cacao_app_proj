@@ -598,7 +598,7 @@ class RequisitionsRepository {
     Requisition header,
     AppUser actor,
     Consolidator consolidator,
-    Supplier supplier, {
+    Supplier? supplier, {
     RequisitionItem? dryLine,
   }) async {
     if (header.status != RequisitionStatus.approved) {
@@ -607,11 +607,11 @@ class RequisitionsRepository {
     if (!consolidator.isActive) {
       throw StateError('Select an active consolidator.');
     }
-    if (dryLine != null &&
-        (dryLine.kind != 'dryBeans' || !supplier.isApproved)) {
-      throw StateError(
-        'Select a dried-bean request line and an approved seller.',
-      );
+    if (dryLine != null && dryLine.kind != 'dryBeans') {
+      throw StateError('Select a dried-bean request line.');
+    }
+    if (dryLine == null && (supplier == null || !supplier.isActive)) {
+      throw StateError('Select an active supplier.');
     }
     final prior = await loadAssignments(header);
     final ref = assignments(header.id).doc();
@@ -622,8 +622,8 @@ class RequisitionsRepository {
         id: ref.id,
         consolidatorId: consolidator.id,
         consolidatorName: consolidator.name,
-        supplierId: supplier.id,
-        supplierName: supplier.name,
+        supplierId: dryLine == null ? supplier!.id : '',
+        supplierName: dryLine == null ? supplier!.name : '',
         assignedAt: Timestamp.now(),
         status: AssignmentStatus.assigned,
         receiptIds: const [],
@@ -756,14 +756,17 @@ class RequisitionsRepository {
       'agreementReference': reference,
     });
     batch.update(assignments(requisitionId).doc(assignment.id), {
-      'supplierId': quote.supplierId,
-      'supplierName': quote.supplierName,
+      if (assignment.supplierId.isNotEmpty) 'supplierId': quote.supplierId,
+      if (assignment.supplierId.isNotEmpty) 'supplierName': quote.supplierName,
       'agreedQuoteId': quote.id,
       'agreedQuantityG': quantityG,
       'agreedPricePerKg': pricePerKg,
     });
     await batch.commit();
   }
+
+  Future<SupplierQuote?> getAssignmentQuote(String requisitionId, String assignmentId, String quoteId) async =>
+      (await _quotes(requisitionId, assignmentId).doc(quoteId).get()).data();
 
   Stream<List<Inspection>> watchPickupInspections(
     String requisitionId,
@@ -825,8 +828,8 @@ class RequisitionsRepository {
       )).data();
       if (quote == null ||
           quote.status != QuoteStatus.agreed ||
-          quote.supplierId != current.supplierId ||
-          quote.supplierName != current.supplierName ||
+          (current.supplierId.isNotEmpty && quote.supplierId != current.supplierId) ||
+          (current.supplierName.isNotEmpty && quote.supplierName != current.supplierName) ||
           quote.quantityG != current.agreedQuantityG ||
           quote.pricePerKg != current.agreedPricePerKg) {
         throw StateError(
@@ -845,7 +848,7 @@ class RequisitionsRepository {
             pickup.requisitionId != requisitionId ||
             pickup.assignmentId != current.id ||
             pickup.quoteId != quoteId ||
-            previous.supplierId != current.supplierId ||
+            previous.supplierId != quote.supplierId ||
             !pickup.result.replacementRequired) {
           throw StateError('There is no replacement awaiting re-inspection.');
         }
@@ -1183,7 +1186,7 @@ class RequisitionsRepository {
     if (assignment.status != AssignmentStatus.assigned) {
       throw StateError('Cash has already been issued for this assignment.');
     }
-    if (assignment.supplierId != supplier.id ||
+    if ((!assignment.isDryPurchase || assignment.supplierId.isNotEmpty) && assignment.supplierId != supplier.id ||
         amountIssued < 0 ||
         issuedByName.trim().isEmpty) {
       throw ArgumentError('Check the supplier, amount and cashier name.');
@@ -1904,7 +1907,7 @@ class RequisitionsRepository {
             batchCode.isEmpty)) {
       throw ArgumentError('Choose a fermentation box and 5, 6, or 7 days.');
     }
-    if (isBean &&
+    if (saved.isWetBeans &&
         (assignment.supplierId.isEmpty ||
             assignment.supplierName.trim().isEmpty)) {
       throw ArgumentError('A supplier is required for bean deliveries.');
@@ -1952,7 +1955,7 @@ class RequisitionsRepository {
           : isDry
           ? 'dry'
           : null,
-      supplierId: isBean ? assignment.supplierId : null,
+      supplierId: saved.isWetBeans ? assignment.supplierId : null,
       purchaseWeightG: purchaseWeight,
       varianceG: variance,
       varianceType: varianceType,
@@ -2014,8 +2017,6 @@ class RequisitionsRepository {
     if (isDry) {
       batch.set(_firestore.collection('storageBatches').doc(receivingId), {
         'batchCode': 'DR-$receivingId',
-        'supplierId': assignment.supplierId,
-        'supplierName': assignment.supplierName,
         'receiptPath': receiptPath,
         'receivingId': receivingId,
         'weightG': quantity,

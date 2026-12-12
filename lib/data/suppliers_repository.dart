@@ -3,6 +3,12 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import '../models/consolidator.dart';
 import '../models/cashier.dart';
 import '../models/supplier.dart';
+import '../features/suppliers/supplier_validation.dart';
+
+class DuplicateSupplierException implements Exception {
+  const DuplicateSupplierException(this.name);
+  final String name;
+}
 
 class SuppliersRepository {
   const SuppliersRepository(this._firestore);
@@ -68,6 +74,92 @@ class SuppliersRepository {
   Future<Supplier?> getSupplier(String supplierId) async {
     final snapshot = await suppliers.doc(supplierId).get();
     return snapshot.data();
+  }
+
+  Future<String> saveSupplier({
+    String? id,
+    required String name,
+    required String supplierType,
+    required bool isActive,
+    required String actorId,
+    String? contactNumber,
+    String? address,
+    String? notes,
+  }) async {
+    final cleanName = name.trim();
+    final phone = contactNumber?.trim() ?? '';
+    if (validateSupplierName(cleanName) != null ||
+        validateSupplierPhone(phone) != null ||
+        (notes?.length ?? 0) > 300 ||
+        !['regular', 'non_regular'].contains(supplierType)) {
+      throw ArgumentError('Check the supplier details and try again.');
+    }
+    final existing = await suppliers.get(const GetOptions(source: Source.server));
+    final duplicate = duplicateSupplier(
+      existing.docs.map((doc) => doc.data()),
+      cleanName,
+      excludingId: id,
+    );
+    if (duplicate != null) throw DuplicateSupplierException(duplicate.name);
+
+    final raw = _firestore.collection('suppliers');
+    final ref = raw.doc(id);
+    final lower = normalizedSupplierName(cleanName);
+    final keys = _firestore.collection('supplierNameKeys');
+    final keyRef = keys.doc('n_${Uri.encodeComponent(lower)}');
+    await _firestore.runTransaction((transaction) async {
+      final current = await transaction.get(ref);
+      final reserved = await transaction.get(keyRef);
+      final oldLower = current.exists
+          ? normalizedSupplierName(current.data()?['name'] as String? ?? '')
+          : null;
+      final oldKeyRef = oldLower != null && oldLower != lower
+          ? keys.doc('n_${Uri.encodeComponent(oldLower)}')
+          : null;
+      final oldReserved = oldKeyRef == null
+          ? null
+          : await transaction.get(oldKeyRef);
+      if (reserved.exists && reserved.data()?['supplierId'] != ref.id) {
+        final ownerId = reserved.data()?['supplierId'] as String?;
+        final owner = ownerId == null ? null : await transaction.get(raw.doc(ownerId));
+        throw DuplicateSupplierException(owner?.data()?['name'] as String? ?? 'another supplier');
+      }
+      if ((id == null && current.exists) ||
+          (id != null && !current.exists)) {
+        throw const DuplicateSupplierException('another supplier');
+      }
+      transaction.set(keyRef, {'supplierId': ref.id, 'nameLower': lower});
+      if (oldKeyRef != null &&
+          oldReserved?.data()?['supplierId'] == ref.id) {
+        transaction.delete(oldKeyRef);
+      }
+      final fields = <String, dynamic>{
+        'name': cleanName,
+        'nameLower': lower,
+        'supplierType': supplierType,
+        'isRegular': current.exists && current.data()!['supplierType'] == null && supplierType == 'regular'
+            ? current.data()!['isRegular'] == true
+            : supplierType == 'regular',
+        'isActive': isActive,
+        'phone': phone,
+        'contactNumber': phone,
+        'address': address?.trim() ?? '',
+        'notes': notes?.trim() ?? '',
+        'updatedAt': FieldValue.serverTimestamp(),
+      };
+      if (id == null) {
+        transaction.set(ref, {
+          ...fields,
+          'createdBy': actorId,
+          'createdAt': FieldValue.serverTimestamp(),
+          'isApproved': false,
+          'currentGrade': null,
+        });
+      } else {
+        transaction.update(ref, fields);
+      }
+    });
+    return ref.id;
   }
 
   Future<void> setSellerApproval({

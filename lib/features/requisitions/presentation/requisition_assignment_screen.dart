@@ -26,6 +26,7 @@ import 'supplier_quotes_panel.dart';
 import 'supplier_notice_button.dart';
 import 'wet_pickup_inspections_panel.dart';
 import 'delivery_history.dart';
+import '../../suppliers/presentation/supplier_type_chip.dart';
 
 class RequisitionAssignmentScreen extends ConsumerStatefulWidget {
   const RequisitionAssignmentScreen(this.id, this.assignmentId, {super.key});
@@ -138,11 +139,16 @@ class _AssignmentState extends ConsumerState<RequisitionAssignmentScreen> {
       return;
     }
     final actor = ref.read(staffProvider).value;
+    final quote = assignment.isDryPurchase && assignment.agreedQuoteId != null
+        ? await ref.read(agreedSellerQuoteProvider((requisitionId: widget.id,
+            assignmentId: assignment.id, quoteId: assignment.agreedQuoteId!)).future)
+        : null;
+    if (!mounted) return;
     final partner = ref
         .read(partnersProvider)
         .value
         ?.suppliers
-        .where((s) => s.id == assignment.supplierId)
+        .where((s) => s.id == (quote?.supplierId ?? assignment.supplierId))
         .firstOrNull;
     if (actor == null || partner == null || partner.isRegular != regular) {
       appMessage('Reload the supplier before issuing cash.');
@@ -370,8 +376,12 @@ class _AssignmentState extends ConsumerState<RequisitionAssignmentScreen> {
                   return const AppAsyncState('Assignment unavailable.');
                 }
                 final a = entry.assignment;
+                final agreedQuote = a.isDryPurchase && a.agreedQuoteId != null
+                    ? ref.watch(agreedSellerQuoteProvider((requisitionId: widget.id,
+                        assignmentId: a.id, quoteId: a.agreedQuoteId!))).value
+                    : null;
                 final supplier = partners.value?.suppliers
-                    .where((s) => s.id == a.supplierId)
+                    .where((s) => s.id == (agreedQuote?.supplierId ?? a.supplierId))
                     .firstOrNull;
                 final canReceipt =
                     a.status == AssignmentStatus.issued &&
@@ -414,7 +424,13 @@ class _AssignmentState extends ConsumerState<RequisitionAssignmentScreen> {
                       a.consolidatorName,
                       style: Theme.of(context).textTheme.titleLarge,
                     ),
-                    Text('Supplier: ${a.supplierName}'),
+                    if (!a.isDryPurchase) Row(children: [
+                      Text('Supplier: ${a.supplierName}'),
+                      if (supplier?.isNonRegular == true) ...[
+                        const SizedBox(width: 8),
+                        SupplierTypeChip(supplier!, compact: true),
+                      ],
+                    ]),
                     Text('Assigned ${dateLabel(a.assignedAt.toDate())}'),
                     AppSpacing.smallGap,
                     Wrap(
@@ -584,14 +600,14 @@ class _AssignmentState extends ConsumerState<RequisitionAssignmentScreen> {
                           assignment: a,
                           kind: PurchaseEvidenceKind.cashRelease,
                         ),
-                      if (a.acknowledgmentReceiptNo != null &&
+                      if (!a.isDryPurchase && a.acknowledgmentReceiptNo != null &&
                           supplier?.isRegular == true)
                         PurchaseEvidenceButton(
                           requisitionId: widget.id,
                           assignment: a,
                           kind: PurchaseEvidenceKind.supplierAcknowledgment,
                         ),
-                      if (a.amountIssued != null && supplier?.isRegular == true)
+                      if (!a.isDryPurchase && a.amountIssued != null && supplier?.isRegular == true)
                         SupplierNoticeButton(
                           requisitionId: widget.id,
                           assignment: a,

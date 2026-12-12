@@ -20,6 +20,8 @@ import '../../../models/app_user.dart';
 import '../../../models/firestore_enums.dart';
 import 'manage_users_screen.dart';
 import 'manage_assignment_names_screen.dart';
+import '../../suppliers/presentation/supplier_management_screen.dart';
+import '../../requisitions/requisition_providers.dart';
 
 typedef AvatarPickerCallback = Future<Uint8List?> Function(ImageSource source);
 typedef PasswordChangeCallback = Future<void> Function(
@@ -528,6 +530,15 @@ class _ProfileViewState extends ConsumerState<ProfileView> {
                 child: Column(
                   children: [
                     if (user.role == UserRole.admin) ...[
+                      ListTile(
+                        leading: const Icon(Icons.agriculture_outlined),
+                        title: const Text('Suppliers'),
+                        subtitle: const Text('Manage regular and occasional suppliers'),
+                        trailing: const Icon(Icons.chevron_right_rounded),
+                        onTap: () => Navigator.push(context, MaterialPageRoute(
+                          builder: (_) => SupplierManagementScreen(ref.read(suppliersProvider)))),
+                      ),
+                      const Divider(height: 1),
                       ListTile(
                         leading: const Icon(Icons.people_outline),
                         title: const Text('Manage assignment names'),

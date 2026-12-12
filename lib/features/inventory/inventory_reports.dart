@@ -328,7 +328,9 @@ class InventoryReportLoader {
                   .toDate()
                   .toLocal(),
             ),
-            assignment.data()['supplierName'] ?? 'Supplier unknown',
+            assignment.data()['dryItemId'] != null
+                ? ''
+                : assignment.data()['supplierName'] ?? 'Supplier unknown',
             data['itemName'] ?? '',
             purchased / factor,
             received / factor,
