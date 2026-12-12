@@ -776,9 +776,35 @@ class _AssignmentState extends ConsumerState<RequisitionAssignmentScreen> {
                                     ),
                                   ),
                                   AppSpacing.smallGap,
+                                  if (parseCentavos(amountReturned.text) ==
+                                          null ||
+                                      cashiers.value?.any(
+                                            (c) =>
+                                                c.id == reconciledByCashierId &&
+                                                c.isActive,
+                                          ) !=
+                                          true)
+                                    Text(
+                                      'Enter the amount returned and choose who reconciled.',
+                                      style: Theme.of(context)
+                                          .textTheme
+                                          .bodySmall,
+                                    ),
                                   ElevatedButton(
                                     onPressed:
-                                        cashiers.value == null ||
+                                        busy ||
+                                            parseCentavos(
+                                                  amountReturned.text,
+                                                ) ==
+                                                null ||
+                                            cashiers.value?.any(
+                                                  (c) =>
+                                                      c.id ==
+                                                          reconciledByCashierId &&
+                                                      c.isActive,
+                                                ) !=
+                                                true ||
+                                            cashiers.value == null ||
                                             !cashiers.value!.any(
                                               (c) => c.isActive,
                                             )
