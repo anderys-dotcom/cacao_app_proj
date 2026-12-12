@@ -403,6 +403,10 @@ class _ReceivingDetailState extends ConsumerState<ReceivingDetailScreen> {
                 : 'All purchased quantity has been delivered.',
           ),
           AppSpacing.gap,
+          RequisitionProgress(
+            status: requisitionRecordStatus(entry.header.status),
+          ),
+          AppSpacing.gap,
           AppCard(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -491,8 +495,11 @@ class _ReceivingDetailState extends ConsumerState<ReceivingDetailScreen> {
                   TextFormField(
                     controller: _note,
                     maxLength: 500,
-                    decoration: const InputDecoration(
+                    onChanged: (_) => setState(() {}),
+                    decoration: InputDecoration(
                       labelText: 'Delivery note or discrepancy',
+                      counterText: '',
+                      suffix: Text('${_note.text.length}/500'),
                     ),
                   ),
                   const SizedBox(height: 16),
@@ -595,9 +602,7 @@ class _ReceivingDetailState extends ConsumerState<ReceivingDetailScreen> {
                                                     )
                                                     .firstOrNull;
                                                 if (occupant == null) {
-                                                  return _box.text == number
-                                                      ? 'Free · selected'
-                                                      : 'Free';
+                                                  return 'Free';
                                                 }
                                                 final days = occupant.endsAt
                                                     .toDate()
@@ -607,6 +612,18 @@ class _ReceivingDetailState extends ConsumerState<ReceivingDetailScreen> {
                                                     ? 'In use · due now'
                                                     : 'In use · $days days left';
                                               }()),
+                                              if (!active.any(
+                                                (batch) =>
+                                                    fermentationBoxNumber(
+                                                      batch.boxNumber,
+                                                    ) ==
+                                                    number,
+                                              ))
+                                                const Chip(
+                                                  label: Text('Free'),
+                                                  backgroundColor:
+                                                      AppColors.successLight,
+                                                ),
                                             ],
                                           ),
                                         ),
@@ -619,16 +636,18 @@ class _ReceivingDetailState extends ConsumerState<ReceivingDetailScreen> {
                         );
                       },
                     ),
-                    Wrap(
-                      spacing: 8,
-                      children: [
-                        for (final days in [5, 6, 7])
-                          ChoiceChip(
-                            label: Text('$days days'),
-                            selected: _days == days,
-                            onSelected: (_) => setState(() => _days = days),
-                          ),
-                      ],
+                    SingleChildScrollView(
+                      scrollDirection: Axis.horizontal,
+                      child: SegmentedButton<int>(
+                        segments: const [
+                          ButtonSegment(value: 5, label: Text('5 days')),
+                          ButtonSegment(value: 6, label: Text('6 days')),
+                          ButtonSegment(value: 7, label: Text('7 days')),
+                        ],
+                        selected: {_days},
+                        onSelectionChanged: (value) =>
+                            setState(() => _days = value.first),
+                      ),
                     ),
                     AppCard(
                       child: Row(
@@ -640,7 +659,7 @@ class _ReceivingDetailState extends ConsumerState<ReceivingDetailScreen> {
                           const SizedBox(width: 12),
                           Expanded(
                             child: Text(
-                              'Expected finish: ${displayDateTime(DateTime.now().add(Duration(days: _days)).toLocal())}',
+                              'Expected finish: ${friendlyDateTime(DateTime.now().add(Duration(days: _days)).toLocal())}',
                             ),
                           ),
                         ],

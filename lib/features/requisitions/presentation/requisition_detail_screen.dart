@@ -124,8 +124,43 @@ class _DetailState extends ConsumerState<RequisitionDetailScreen> {
     }
     final header = ref.watch(entryProvider(widget.id));
     final detail = ref.watch(detailProvider(widget.id));
+    final activeDraft =
+        header.value?.requisition.status == RequisitionStatus.draft &&
+            actor.role == UserRole.procurementOfficer &&
+            !detail.isLoading &&
+            !detail.hasError
+        ? detail.value
+        : null;
     return Scaffold(
       appBar: AppBar(title: const Text('Requisition details')),
+      bottomNavigationBar: activeDraft == null
+          ? null
+          : StickyBottomBar(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  PrimaryButton(
+                    'Submit',
+                    icon: Icons.send_outlined,
+                    onPressed: busy ? null : () => submit(activeDraft),
+                  ),
+                  const SizedBox(height: 8),
+                  SecondaryButton(
+                    'Edit draft',
+                    icon: Icons.edit_outlined,
+                    onPressed: busy
+                        ? null
+                        : () => Navigator.push(
+                            context,
+                            MaterialPageRoute(
+                              builder: (_) =>
+                                  RequisitionFormScreen(original: activeDraft),
+                            ),
+                          ),
+                  ),
+                ],
+              ),
+            ),
       body: SafeArea(
         child: header.when(
           skipLoadingOnRefresh: false,
@@ -144,9 +179,6 @@ class _DetailState extends ConsumerState<RequisitionDetailScreen> {
             final saved = !detail.isLoading && !detail.hasError
                 ? detail.value
                 : null;
-            final draft =
-                h.status == RequisitionStatus.draft &&
-                actor.role == UserRole.procurementOfficer;
             final total = saved?.lines.fold(
               BigInt.zero,
               (sum, line) => sum + lineAmount(line),
@@ -201,20 +233,22 @@ class _DetailState extends ConsumerState<RequisitionDetailScreen> {
                 AppSpacing.gap,
                 if (h.status == RequisitionStatus.submitted &&
                     actor.role.canReviewRequisitions)
-                  ElevatedButton(
+                  SecondaryButton(
+                    'Record manager decision',
+                    icon: Icons.rate_review_outlined,
                     onPressed: () => Navigator.push(
                       context,
                       MaterialPageRoute(
                         builder: (_) => RequisitionReviewScreen(h),
                       ),
                     ),
-                    child: const Text('Record manager decision'),
                   ),
                 if (h.status == RequisitionStatus.denied &&
                     actor.role.canReviewRequisitions) ...[
-                  ElevatedButton(
+                  SecondaryButton(
+                    'Send back for revision',
+                    icon: Icons.edit_note_outlined,
                     onPressed: () => resolve(h, revise: true),
-                    child: const Text('Send back for revision'),
                   ),
                   TextButton(
                     onPressed: () => resolve(h, revise: false),
@@ -257,14 +291,15 @@ class _DetailState extends ConsumerState<RequisitionDetailScreen> {
                           ],
                         ),
                       ),
-                  ElevatedButton(
+                  SecondaryButton(
+                    'Open purchasing and receipts',
+                    icon: Icons.shopping_bag_outlined,
                     onPressed: () => Navigator.push(
                       context,
                       MaterialPageRoute(
                         builder: (_) => RequisitionPurchasingScreen(h.id),
                       ),
                     ),
-                    child: const Text('Open purchasing and receipts'),
                   ),
                   TextButton(
                     onPressed: () => Navigator.pushNamed(context, '/receiving'),
@@ -296,24 +331,6 @@ class _DetailState extends ConsumerState<RequisitionDetailScreen> {
                     child: KeyValueRow('Estimated total', amountPesos(total!)),
                   ),
                   AppSpacing.gap,
-                  if (draft) ...[
-                    ElevatedButton(
-                      onPressed: busy ? null : () => submit(saved),
-                      child: const Text('Submit'),
-                    ),
-                    TextButton(
-                      onPressed: busy
-                          ? null
-                          : () => Navigator.push(
-                              context,
-                              MaterialPageRoute(
-                                builder: (_) =>
-                                    RequisitionFormScreen(original: saved),
-                              ),
-                            ),
-                      child: const Text('Edit draft'),
-                    ),
-                  ],
                   OutlinedButton.icon(
                     onPressed: busy ? null : () => export(saved, true),
                     icon: const Icon(Icons.print),
@@ -326,6 +343,7 @@ class _DetailState extends ConsumerState<RequisitionDetailScreen> {
                   ),
                 ],
                 ExpansionTile(
+                  leading: const Icon(Icons.timeline_outlined),
                   title: const Text('History and documents'),
                   childrenPadding: AppSpacing.inset,
                   children: [

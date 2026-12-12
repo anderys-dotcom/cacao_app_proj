@@ -169,7 +169,8 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      expect(find.text('Purchased'), findsOneWidget);
+      expect(find.text('Purchased'), findsWidgets);
+      await tester.scrollUntilVisible(find.text('Delivered wet weight'), 200);
       expect(find.text('Delivered wet weight'), findsOneWidget);
       expect(find.text('Choose a fermentation box'), findsOneWidget);
       expect(find.text('Box 1'), findsOneWidget);

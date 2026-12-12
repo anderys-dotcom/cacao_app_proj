@@ -3,6 +3,27 @@ import 'package:material_ui/material_ui.dart';
 import '../theme/app_colors.dart';
 import 'record_ui.dart';
 
+String friendlyDateTime(DateTime date) {
+  const weekdays = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+  const months = [
+    'Jan',
+    'Feb',
+    'Mar',
+    'Apr',
+    'May',
+    'Jun',
+    'Jul',
+    'Aug',
+    'Sep',
+    'Oct',
+    'Nov',
+    'Dec',
+  ];
+  final hour = date.hour % 12 == 0 ? 12 : date.hour % 12;
+  final minute = date.minute.toString().padLeft(2, '0');
+  return '${weekdays[date.weekday - 1]}, ${months[date.month - 1]} ${date.day}, ${date.year} · $hour:$minute ${date.hour < 12 ? 'AM' : 'PM'}';
+}
+
 class AppCard extends StatelessWidget {
   const AppCard({
     super.key,
