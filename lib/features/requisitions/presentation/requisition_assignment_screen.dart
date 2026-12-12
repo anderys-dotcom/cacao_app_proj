@@ -1117,7 +1117,7 @@ class _ReceiptHistory extends ConsumerWidget {
                 ),
               for (final event in events)
                 Text(
-                  'Delivery ${event.id}: ${event.quantity} · ${event.receivedAt.toDate().toLocal()} · By ${event.recordedBy}${event.note.isEmpty ? '' : ' · ${event.note}'}${event.fermentationBatchId == null ? '' : ' · Fermentation ${event.fermentationBatchId}'}',
+                  'Delivery ${event.id}: ${quantityLabel(event.quantity, event.beanType == null ? receipt.pricingUnit : 'kg')} · ${event.receivedAt.toDate().toLocal()} · By ${event.recordedBy}${event.note.isEmpty ? '' : ' · ${event.note}'}${event.fermentationBatchId == null ? '' : ' · Fermentation ${event.fermentationBatchId}'}',
                 ),
             ],
           ),
