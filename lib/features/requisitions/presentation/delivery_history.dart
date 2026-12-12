@@ -24,7 +24,13 @@ class DeliveryHistory extends ConsumerStatefulWidget {
 }
 
 class _DeliveryHistoryState extends ConsumerState<DeliveryHistory> {
-  late Future<_Names> names = _loadNames();
+  late Future<_Names> names;
+
+  @override
+  void initState() {
+    super.initState();
+    names = _loadNames();
+  }
 
   Future<_Names> _loadNames() async {
     final db = ref.read(firestoreProvider);
