@@ -20,6 +20,7 @@ import '../../inventory/inventory_providers.dart';
 import '../../inventory/wet_locations.dart';
 import '../../../models/fermentation_batch.dart';
 import '../../../models/firestore_enums.dart';
+import '../../requisitions/presentation/delivery_history.dart';
 
 final _receivingItemProvider = FutureProvider.autoDispose.family(
   (ref, String id) => ref.watch(inventoryProvider).getInventoryItem(id),
@@ -727,25 +728,10 @@ class _ReceivingDetailState extends ConsumerState<ReceivingDetailScreen> {
                   children: [
                     if (events.isEmpty)
                       const EmptyState(message: 'No deliveries recorded yet'),
-                    for (final event in events)
-                      ListTile(
-                        contentPadding: EdgeInsets.zero,
-                        title: Text(
-                          '${quantityLabel(event.quantity, event.beanType == null ? receipt.pricingUnit : 'kg')} · ${displayDateTime(event.receivedAt.toDate().toLocal())}',
-                        ),
-                        subtitle: Text(
-                          [
-                            if (event.note.isNotEmpty) event.note,
-                            if (event.varianceG != null) _varianceLabel(event),
-                            if (event.discrepancyStatus == 'resolved')
-                              'Resolved',
-                            if (event.storageLocation != null)
-                              'Rack ${event.storageLocation}',
-                            if (event.fermentationBatchId != null)
-                              'Fermentation ${event.fermentationBatchId}',
-                          ].join(' · '),
-                        ),
-                      ),
+                    DeliveryHistory(
+                      events: events,
+                      pricingUnit: receipt.pricingUnit,
+                    ),
                   ],
                 ),
               ),
@@ -768,7 +754,7 @@ class _ReceivingDetailState extends ConsumerState<ReceivingDetailScreen> {
                       ),
                     for (final movement in items)
                       Text(
-                        '${movement.quantity} · ${movement.reason} · ${movement.id}',
+                        '${movement.quantity} · ${movement.reason}',
                       ),
                   ],
                 ),

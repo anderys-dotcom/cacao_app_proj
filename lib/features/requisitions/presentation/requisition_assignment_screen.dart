@@ -25,6 +25,7 @@ import 'purchase_evidence_button.dart';
 import 'supplier_quotes_panel.dart';
 import 'supplier_notice_button.dart';
 import 'wet_pickup_inspections_panel.dart';
+import 'delivery_history.dart';
 
 class RequisitionAssignmentScreen extends ConsumerStatefulWidget {
   const RequisitionAssignmentScreen(this.id, this.assignmentId, {super.key});
@@ -1115,10 +1116,7 @@ class _ReceiptHistory extends ConsumerWidget {
                 const Text(
                   'Previously received; individual delivery records are unavailable.',
                 ),
-              for (final event in events)
-                Text(
-                  'Delivery ${event.id}: ${quantityLabel(event.quantity, event.beanType == null ? receipt.pricingUnit : 'kg')} · ${event.receivedAt.toDate().toLocal()} · By ${event.recordedBy}${event.note.isEmpty ? '' : ' · ${event.note}'}${event.fermentationBatchId == null ? '' : ' · Fermentation ${event.fermentationBatchId}'}',
-                ),
+              DeliveryHistory(events: events, pricingUnit: receipt.pricingUnit),
             ],
           ),
         ),
@@ -1131,7 +1129,7 @@ class _ReceiptHistory extends ConsumerWidget {
               if (items.isEmpty) const Text('No stock movement linked yet.'),
               for (final movement in items)
                 Text(
-                  'Stock ${movement.type.wireValue}: ${movement.quantity} · ${movement.reason} · ${movement.id}',
+                  'Stock ${movement.type.wireValue}: ${movement.quantity} · ${movement.reason}',
                 ),
             ],
           ),
