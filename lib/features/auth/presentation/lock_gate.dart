@@ -8,7 +8,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/security/lock_service.dart';
 import '../../../core/staff_session.dart';
 import '../../../core/widgets/app_feedback.dart';
-import '../../splash/presentation/splash_screen.dart';
+import 'sign_in_screen.dart';
 import 'pin_entry_screen.dart';
 import 'pin_controls.dart';
 import 'pin_setup_screen.dart';
@@ -122,7 +122,7 @@ class _LockGateState extends ConsumerState<LockGate>
     if (lock.state == LockState.checking) {
       return const Scaffold(body: Center(child: CircularProgressIndicator()));
     }
-    if (lock.state == LockState.signedOut) return const SplashScreen();
+    if (lock.state == LockState.signedOut) return const SignInScreen();
     if (lock.state == LockState.unavailable) {
       return Scaffold(
         body: Center(
@@ -142,7 +142,7 @@ class _LockGateState extends ConsumerState<LockGate>
     }
     if (lock.state == LockState.needsReauth) {
       final email = lock.auth.currentUser?.email ?? '';
-      return SplashScreen(
+      return SignInScreen(
         key: ValueKey(email),
         verifyEmail: email,
         onSwitchAccount: () => _accountAction(forgot: false, identity: email),

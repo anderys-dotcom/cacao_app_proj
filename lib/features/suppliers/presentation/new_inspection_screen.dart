@@ -2,7 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../core/app_services.dart';
 import '../../../core/grading.dart';
-import '../../../core/theme/app_spacing.dart';
+import '../../../core/app_spacing.dart';
 import '../../../core/weights.dart';
 import '../../../core/widgets/grade_chip.dart';
 import '../../../data/inspection_write_plan.dart';

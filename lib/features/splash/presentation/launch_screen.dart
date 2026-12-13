@@ -6,21 +6,21 @@ import 'package:flutter/foundation.dart'
 import 'package:material_ui/material_ui.dart' hide LockState;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../core/security/lock_service.dart';
-import '../../core/staff_session.dart';
-import '../../core/theme/app_colors.dart';
+import '../../../core/security/lock_service.dart';
+import '../../../core/staff_session.dart';
+import '../../../core/theme/app_colors.dart';
 
 /// The launch screen shown while the existing auth and PIN gate restores state.
-class SplashScreen extends ConsumerStatefulWidget {
-  const SplashScreen({super.key, required this.destination});
+class LaunchScreen extends ConsumerStatefulWidget {
+  const LaunchScreen({super.key, required this.destination});
 
   final Widget destination;
 
   @override
-  ConsumerState<SplashScreen> createState() => _SplashScreenState();
+  ConsumerState<LaunchScreen> createState() => _LaunchScreenState();
 }
 
-class _SplashScreenState extends ConsumerState<SplashScreen>
+class _LaunchScreenState extends ConsumerState<LaunchScreen>
     with SingleTickerProviderStateMixin {
   late final AnimationController _controller;
   late final Animation<double> _logoOpacity;

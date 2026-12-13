@@ -7,14 +7,11 @@ import 'package:material_ui/material_ui.dart';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import 'core/staff_session.dart';
 import 'core/widgets/app_feedback.dart';
-import 'core/widgets/app_async_state.dart';
 import 'firebase_options.dart';
 import 'core/app_services.dart';
 import 'core/theme/app_theme.dart';
-import 'features/splash/presentation/splash_screen.dart';
-import 'screens/splash/splash_screen.dart' as launch;
+import 'features/splash/presentation/launch_screen.dart' as launch;
 import 'features/activity/presentation/activity_screen.dart';
 import 'features/alerts/presentation/alerts_screen.dart';
 import 'features/home/presentation/home_screen.dart';
@@ -24,7 +21,6 @@ import 'features/suppliers/presentation/suppliers_screen.dart';
 import 'features/forecast/presentation/forecast_screen.dart';
 import 'features/receiving/presentation/receiving_screen.dart';
 import 'features/requisitions/presentation/purchasing_queue_screen.dart';
-import 'features/requisitions/purchasing_planning_providers.dart';
 import 'features/auth/presentation/lock_gate.dart';
 import 'core/security/lock_service.dart';
 import 'core/security/pin_service.dart';
@@ -39,7 +35,6 @@ Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await _startApp();
 }
-
 Future<void> _startApp() async {
   AppServices? services;
   try {
@@ -142,7 +137,7 @@ class CacaoApp extends StatelessWidget {
       theme: AppTheme.lightTheme,
 
       // Initial route starts at the animated Splash / Login screen
-      home: launch.SplashScreen(
+      home: launch.LaunchScreen(
         destination: LockGate(
           protectedApp: MaterialApp(
             title: 'TSAMSI',
@@ -166,63 +161,5 @@ class CacaoApp extends StatelessWidget {
 
       // Named routes allow predictable navigation across screens
     );
-  }
-}
-
-class StaffGate extends ConsumerWidget {
-  const StaffGate({super.key});
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) {
-      return const SplashScreen();
-    }
-    return ref
-        .watch(authUserProvider)
-        .when(
-          loading: () => const Scaffold(
-            body: AppAsyncState('Restoring session…', loading: true),
-          ),
-          error: (e, _) => Scaffold(
-            body: AppAsyncState(
-              'Cannot restore the session. $e',
-              retry: () => ref.invalidate(authUserProvider),
-            ),
-          ),
-          data: (user) {
-            if (user == null) return const SplashScreen();
-            final staff = ref.watch(staffProvider);
-            if (staff.isLoading) {
-              return const Scaffold(
-                body: AppAsyncState('Loading staff profile…', loading: true),
-              );
-            }
-            if (staff.hasValue &&
-                staff.value?.isActive == true &&
-                !staff.hasError) {
-              ref.watch(purchasingPlanningRefreshProvider);
-              return const HomeScreen();
-            }
-            return Scaffold(
-              body: SafeArea(
-                child: Center(
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      AppAsyncState(
-                        'Your staff profile is unavailable. Check the account or reconnect.',
-                        retry: () => ref.invalidate(staffProvider),
-                      ),
-                      TextButton(
-                        onPressed: () =>
-                            ref.read(lockServiceProvider).signOut(),
-                        child: const Text('Sign out'),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            );
-          },
-        );
   }
 }

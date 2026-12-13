@@ -11,7 +11,7 @@ import 'package:flutter/foundation.dart'
 import '../../../core/staff_session.dart';
 import '../../../core/widgets/app_feedback.dart';
 
-/// SplashScreen & Login Screen.
+/// SignInScreen & Login Screen.
 ///
 /// Flutter Concept - AnimationController vs ImplicitlyAnimatedWidget:
 /// We chose [AnimationController] with [CurvedAnimation] and [Interval]s here because:
@@ -21,17 +21,17 @@ import '../../../core/widgets/app_feedback.dart';
 /// 2. Granular Control: AnimationController provides explicit control over start time,
 ///    timeline progression, and cleanup via dispose(), which is more reliable for multi-stage
 ///    onboarding animations than multiple disconnected ImplicitlyAnimated widgets.
-class SplashScreen extends ConsumerStatefulWidget {
-  const SplashScreen({super.key, this.verifyEmail, this.onSwitchAccount});
+class SignInScreen extends ConsumerStatefulWidget {
+  const SignInScreen({super.key, this.verifyEmail, this.onSwitchAccount});
 
   final String? verifyEmail;
   final VoidCallback? onSwitchAccount;
 
   @override
-  ConsumerState<SplashScreen> createState() => _SplashScreenState();
+  ConsumerState<SignInScreen> createState() => _SignInScreenState();
 }
 
-class _SplashScreenState extends ConsumerState<SplashScreen>
+class _SignInScreenState extends ConsumerState<SignInScreen>
     with SingleTickerProviderStateMixin {
   late final AnimationController _controller;
   late final Animation<double> _scaleAnimation;

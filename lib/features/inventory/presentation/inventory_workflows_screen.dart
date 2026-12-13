@@ -181,63 +181,6 @@ class CountHistoryScreen extends StatelessWidget {
   );
 }
 
-class DryingRunsScreen extends StatelessWidget {
-  const DryingRunsScreen({
-    super.key,
-    required this.repository,
-    required this.userId,
-  });
-  final InventoryRepository repository;
-  final String userId;
-  @override
-  Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('Sun drying')),
-    body: StreamBuilder<List<DryingRun>>(
-      stream: repository.watchDryingRuns(),
-      builder: (context, snapshot) {
-        if (snapshot.hasError) {
-          return const Center(child: Text('Could not load sun drying.'));
-        }
-        if (!snapshot.hasData) {
-          return const Padding(
-            padding: EdgeInsets.all(16),
-            child: SkeletonLoader(),
-          );
-        }
-        final active = snapshot.data!
-            .where((r) => r.status == DryingStatus.drying)
-            .toList();
-        return ListView(
-          padding: AppSpacing.inset,
-          children: [
-            if (active.isEmpty) const Text('Nothing sun drying right now.'),
-            for (final run in active)
-              Card(
-                child: ListTile(
-                  title: Text('Sun Drying Rack ${run.rackNumber ?? '—'}'),
-                  subtitle: Text(
-                    '${_kg(run.inputWeightG)} · Move to Fermented Beans Rack',
-                  ),
-                  trailing: const Icon(Icons.chevron_right),
-                  onTap: () => Navigator.push(
-                    context,
-                    MaterialPageRoute(
-                      builder: (_) => CompleteDryingScreen(
-                        repository: repository,
-                        userId: userId,
-                        run: run,
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-          ],
-        );
-      },
-    ),
-  );
-}
-
 class CompleteDryingScreen extends StatefulWidget {
   const CompleteDryingScreen({
     super.key,

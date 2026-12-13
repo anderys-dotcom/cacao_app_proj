@@ -1886,57 +1886,6 @@ class _CompleteBatchScreenState extends ConsumerState<CompleteBatchScreen> {
   );
 }
 
-class ReportsScreen extends StatelessWidget {
-  const ReportsScreen({super.key});
-  @override
-  Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('Stock report')),
-    body: StreamBuilder<List<InventoryItem>>(
-      stream: inventoryFor(context).watchCatalog(),
-      builder: (context, snapshot) {
-        if (snapshot.hasError) {
-          return const EmptyState(
-            message: "Couldn't load the report. Check your connection.",
-          );
-        }
-        if (!snapshot.hasData) {
-          return const InventoryLoading();
-        }
-        final items = snapshot.data!;
-        final grams = items
-            .where((item) => item.unit == InventoryUnit.g)
-            .fold<int>(0, (total, item) => total + item.quantityOnHand);
-        final pieces = items
-            .where((item) => item.unit == InventoryUnit.pcs)
-            .fold<int>(0, (total, item) => total + item.quantityOnHand);
-        return ListView(
-          children: [
-            ListTile(
-              title: const Text('Items'),
-              trailing: Text('${items.length}'),
-            ),
-            ListTile(
-              title: const Text('Weight'),
-              trailing: Text(quantity(grams, InventoryUnit.g)),
-            ),
-            ListTile(
-              title: const Text('Pieces'),
-              trailing: Text(quantity(pieces, InventoryUnit.pcs)),
-            ),
-            for (final label in ['In stock', 'Low', 'Out'])
-              ListTile(
-                title: Text(label),
-                trailing: Text(
-                  '${items.where((item) => status(item) == label).length}',
-                ),
-              ),
-          ],
-        );
-      },
-    ),
-  );
-}
-
 class InventorySettingsScreen extends StatelessWidget {
   const InventorySettingsScreen({super.key});
   @override

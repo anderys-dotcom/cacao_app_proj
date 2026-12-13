@@ -3,7 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../core/app_services.dart';
 import '../../../core/theme/app_colors.dart';
-import '../../../core/theme/app_spacing.dart';
+import '../../../core/app_spacing.dart';
 import '../../../core/widgets/status_badge.dart';
 import '../../../core/weights.dart';
 import '../../../data/quality_repository.dart';
