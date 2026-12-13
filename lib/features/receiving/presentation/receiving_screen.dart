@@ -102,29 +102,45 @@ class ReceivingScreen extends ConsumerWidget {
                           Icons.chevron_right,
                           color: AppColors.textSecondary,
                         ),
-                        subtitle: entry.assignment.isDryPurchase ? null : Row(
-                          children: [
-                            const Icon(
-                              Icons.person_outline,
-                              size: 16,
-                              color: AppColors.textSecondary,
-                            ),
-                            const SizedBox(width: 5),
-                            Expanded(
-                              child: Text(
-                                entry.assignment.supplierName,
-                                overflow: TextOverflow.ellipsis,
+                        subtitle: entry.assignment.isDryPurchase
+                            ? null
+                            : Row(
+                                children: [
+                                  const Icon(
+                                    Icons.person_outline,
+                                    size: 16,
+                                    color: AppColors.textSecondary,
+                                  ),
+                                  const SizedBox(width: 5),
+                                  Expanded(
+                                    child: Text(
+                                      entry.assignment.supplierName,
+                                      overflow: TextOverflow.ellipsis,
+                                    ),
+                                  ),
+                                  if (suppliers?.any(
+                                        (s) =>
+                                            s.id ==
+                                                entry.assignment.supplierId &&
+                                            s.isNonRegular,
+                                      ) ==
+                                      true)
+                                    SupplierTypeChip(
+                                      suppliers!.firstWhere(
+                                        (s) =>
+                                            s.id == entry.assignment.supplierId,
+                                      ),
+                                      compact: true,
+                                    ),
+                                ],
                               ),
-                            ),
-                            if (suppliers?.any((s) => s.id == entry.assignment.supplierId && s.isNonRegular) == true)
-                              SupplierTypeChip(suppliers!.firstWhere((s) => s.id == entry.assignment.supplierId), compact: true),
-                          ],
-                        ),
                         code: entry.header.requisitionNo,
                         body: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Text('Purchase receipt: ${entry.receipt.receiptNo}'),
+                            Text(
+                              'Purchase receipt: ${entry.receipt.receiptNo}',
+                            ),
                             const SizedBox(height: 8),
                             RecordProgress(
                               label:
@@ -230,6 +246,9 @@ class _ReceivingDetailState extends ConsumerState<ReceivingDetailScreen> {
   final _note = TextEditingController();
   final _box = TextEditingController();
   final _rack = TextEditingController();
+  Stream<List<FermentationBatch>>? _batchesStream;
+  Stream<List<FermentationBatch>> get _activeBatches =>
+      _batchesStream ??= ref.read(inventoryProvider).watchActiveBatches();
   String? _receivingId;
   String? _batchCode;
   int _days = 6;
@@ -298,7 +317,9 @@ class _ReceivingDetailState extends ConsumerState<ReceivingDetailScreen> {
             userId: actor.uid,
           );
         } catch (error) {
-          appMessage('Arrival saved, but the fermentation reminder could not be scheduled: $error');
+          appMessage(
+            'Arrival saved, but the fermentation reminder could not be scheduled: $error',
+          );
         }
       }
       if (!mounted) return;
@@ -414,8 +435,26 @@ class _ReceivingDetailState extends ConsumerState<ReceivingDetailScreen> {
                 const SizedBox(height: 8),
                 if (receipt.isWetBeans) ...[
                   KeyValueRow('Supplier', entry.assignment.supplierName),
-                  if (ref.watch(partnersProvider).value?.suppliers.any((s) => s.id == entry.assignment.supplierId && s.isNonRegular) == true)
-                    SupplierTypeChip(ref.watch(partnersProvider).value!.suppliers.firstWhere((s) => s.id == entry.assignment.supplierId), compact: true),
+                  if (ref
+                          .watch(partnersProvider)
+                          .value
+                          ?.suppliers
+                          .any(
+                            (s) =>
+                                s.id == entry.assignment.supplierId &&
+                                s.isNonRegular,
+                          ) ==
+                      true)
+                    SupplierTypeChip(
+                      ref
+                          .watch(partnersProvider)
+                          .value!
+                          .suppliers
+                          .firstWhere(
+                            (s) => s.id == entry.assignment.supplierId,
+                          ),
+                      compact: true,
+                    ),
                 ],
                 KeyValueRow('Requisition', entry.header.requisitionNo),
                 KeyValueRow('Purchase receipt', receipt.receiptNo),
@@ -509,9 +548,7 @@ class _ReceivingDetailState extends ConsumerState<ReceivingDetailScreen> {
                       style: Theme.of(context).textTheme.titleMedium,
                     ),
                     StreamBuilder<List<FermentationBatch>>(
-                      stream:
-                          widget.batches ??
-                          ref.read(inventoryProvider).watchActiveBatches(),
+                      stream: widget.batches ?? _activeBatches,
                       builder: (context, snapshot) {
                         if (snapshot.hasError) {
                           return const Text('Could not load boxes. Try again.');
@@ -678,7 +715,7 @@ class _ReceivingDetailState extends ConsumerState<ReceivingDetailScreen> {
                     )
                   else if (item?.category == InventoryCategory.bean)
                     StreamBuilder(
-                      stream: ref.read(inventoryProvider).watchActiveBatches(),
+                      stream: _activeBatches,
                       builder: (context, snapshot) {
                         final available = (snapshot.data ?? [])
                             .where((batch) => batch.receiptPath == null)
@@ -752,9 +789,7 @@ class _ReceivingDetailState extends ConsumerState<ReceivingDetailScreen> {
                         message: 'No linked stock movements yet',
                       ),
                     for (final movement in items)
-                      Text(
-                        '${movement.quantity} · ${movement.reason}',
-                      ),
+                      Text('${movement.quantity} · ${movement.reason}'),
                   ],
                 ),
               ),
