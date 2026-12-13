@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -7,12 +9,31 @@ import '../../../models/firestore_enums.dart';
 import '../../../models/supplier.dart';
 import 'supplier_management_screen.dart';
 
-class SupplierContacts extends ConsumerWidget {
+class SupplierContacts extends ConsumerStatefulWidget {
   const SupplierContacts(this.repository, {super.key});
   final SuppliersRepository repository;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<SupplierContacts> createState() => _SupplierContactsState();
+}
+
+class _SupplierContactsState extends ConsumerState<SupplierContacts> {
+  late Stream<List<Supplier>> contacts = _watchContacts();
+
+  Stream<List<Supplier>> _watchContacts() => widget.repository.suppliers
+      .orderBy('name')
+      .snapshots()
+      .map((snapshot) => snapshot.docs.map((doc) => doc.data()).toList());
+
+  @override
+  void didUpdateWidget(SupplierContacts oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.repository != oldWidget.repository) contacts = _watchContacts();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final repository = widget.repository;
     final staff = ref.watch(staffProvider).value;
     final adminId = staff?.role == UserRole.admin ? staff?.uid : null;
     if (adminId != null) return SupplierManagementScreen(repository);
@@ -35,10 +56,7 @@ class SupplierContacts extends ConsumerWidget {
               label: const Text('Add supplier'),
             ),
       body: StreamBuilder<List<Supplier>>(
-        stream: repository.suppliers
-            .orderBy('name')
-            .snapshots()
-            .map((snapshot) => snapshot.docs.map((doc) => doc.data()).toList()),
+        stream: contacts,
         builder: (context, snapshot) {
           if (snapshot.hasError) {
             return const Center(child: Text('Could not load contacts.'));
@@ -146,7 +164,7 @@ class SupplierContacts extends ConsumerWidget {
     );
     if (accepted != true || !context.mounted) return;
     try {
-      await repository.setSellerApproval(
+      await widget.repository.setSellerApproval(
         supplier: supplier,
         approved: !supplier.isApproved,
         note: note,
