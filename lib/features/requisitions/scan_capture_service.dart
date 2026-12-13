@@ -238,4 +238,10 @@ class ScanCaptureService {
     await db.close();
     _database = null;
   }
+
+  Future<void> close() async {
+    final open = _database;
+    _database = null;
+    if (open != null) await (await open).close();
+  }
 }

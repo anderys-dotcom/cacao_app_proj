@@ -49,6 +49,21 @@ class InventoryHomeView extends ConsumerStatefulWidget {
 
 class _InventoryHomeViewState extends ConsumerState<InventoryHomeView>
     with SingleTickerProviderStateMixin {
+  Stream<List<InventoryItem>>? _catalogStream;
+  Stream<List<FermentationBatch>>? _batchStream;
+  Stream<List<DryingRun>>? _dryingStream;
+
+  @override
+  void didUpdateWidget(InventoryHomeView oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.catalog != oldWidget.catalog) _catalogStream = null;
+    if (widget.batches != oldWidget.batches) _batchStream = null;
+    if (widget.drying != oldWidget.drying ||
+        widget.catalog != oldWidget.catalog) {
+      _dryingStream = null;
+    }
+  }
+
   late final TabController tabs = TabController(length: 4, vsync: this);
   final expanded = <InventoryCategory, bool>{
     for (final c in InventoryCategory.values) c: true,
@@ -264,27 +279,32 @@ class _InventoryHomeViewState extends ConsumerState<InventoryHomeView>
     final inventoryAlerts = alerts.where(_inventoryAlert).toList();
     final openAlerts = inventoryAlerts.where((a) => !a.isRead).length;
     return StreamBuilder<List<InventoryItem>>(
-      stream: widget.catalog ?? inventoryFor(context).watchCatalog(),
+      stream: _catalogStream ??= widget.catalog ?? inventoryFor(context).watchCatalog(),
       builder: (context, stock) => StreamBuilder<List<FermentationBatch>>(
-        stream: widget.batches ?? inventoryFor(context).watchActiveBatches(),
+        stream: _batchStream ??= widget.batches ?? inventoryFor(context).watchActiveBatches(),
         builder: (context, batchSnapshot) => StreamBuilder<List<DryingRun>>(
-          stream:
-              widget.drying ??
-              (widget.catalog == null
-                  ? inventoryFor(context).watchDryingRuns()
-                  : Stream.value(const <DryingRun>[])),
+          stream: _dryingStream ??= (widget.drying ??
+                  (widget.catalog == null
+                      ? inventoryFor(context).watchDryingRuns()
+                      : Stream.value(const <DryingRun>[])))
+              .map((runs) {
+                final staffId = ref.read(staffProvider).value?.uid;
+                if (staffId != null) {
+                  Future.microtask(() {
+                    if (mounted) {
+                      return ref.read(alertsRepositoryProvider).syncDueDryingAlerts(
+                        userId: staffId,
+                        runs: runs,
+                      );
+                    }
+                  });
+                }
+                return runs;
+              }),
           builder: (context, dryingSnapshot) {
             final items = stock.data ?? const <InventoryItem>[];
             final batches = batchSnapshot.data ?? const <FermentationBatch>[];
             final drying = dryingSnapshot.data ?? const <DryingRun>[];
-            final staffId = ref.watch(staffProvider).value?.uid;
-            if (staffId != null && dryingSnapshot.hasData) {
-              Future.microtask(
-                () => ref
-                    .read(alertsRepositoryProvider)
-                    .syncDueDryingAlerts(userId: staffId, runs: drying),
-              );
-            }
             return Scaffold(
               backgroundColor: Theme.of(context).scaffoldBackgroundColor,
               appBar: AppBar(
@@ -1456,9 +1476,10 @@ class _InventoryHomeViewState extends ConsumerState<InventoryHomeView>
         );
       }
       final movements = snapshot.data!;
+      final itemsById = {for (final item in items) item.id: item};
       final filtered = movements.where((m) {
         if (historyFilter == 'All') return true;
-        final item = items.where((i) => i.id == m.itemId).firstOrNull;
+        final item = itemsById[m.itemId];
         return historyFilter == 'Corrections'
             ? m.reversalOf != null
             : item?.category.name.toLowerCase() ==

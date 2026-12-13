@@ -22,7 +22,6 @@ final lockServiceProvider = ChangeNotifierProvider<LockService>((ref) {
       await notifications.cancelForUser(uid);
     },
   );
-  ref.onDispose(service.dispose);
   return service;
 });
 final authUserProvider = StreamProvider(

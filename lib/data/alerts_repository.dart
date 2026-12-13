@@ -141,6 +141,7 @@ class AlertsRepository {
     bool Function()? isActive,
   }) async {
     final currentTime = now ?? DateTime.now();
+    Set<String>? existingTargetIds;
     for (final batch in batches) {
       if (isActive?.call() == false) return;
       if (batch.status != FermentationStatus.fermenting) {
@@ -150,17 +151,19 @@ class AlertsRepository {
       final alertId = 'batch_due_${batch.id}_$userId';
       if (!_checkedDueBatches.add(alertId)) continue;
       try {
-        final matches = await alerts.where('userId', isEqualTo: userId).get();
+        existingTargetIds ??= (await alerts.where('userId', isEqualTo: userId).get())
+            .docs
+            .where((doc) =>
+                doc.data().type == AlertType.fermentation &&
+                doc.data().targetType == 'fermentationBatch')
+            .map((doc) => doc.data().targetId)
+            .whereType<String>()
+            .toSet();
         if (isActive?.call() == false) {
           _checkedDueBatches.remove(alertId);
           return;
         }
-        if (matches.docs.any(
-          (doc) =>
-              doc.data().type == AlertType.fermentation &&
-              doc.data().targetType == 'fermentationBatch' &&
-              doc.data().targetId == batch.id,
-        )) {
+        if (existingTargetIds.contains(batch.id)) {
           continue;
         }
         final existing = await alerts.doc(alertId).get();
@@ -179,6 +182,7 @@ class AlertsRepository {
           targetType: 'fermentationBatch',
           targetId: batch.id,
         );
+        existingTargetIds.add(batch.id);
       } catch (error, stackTrace) {
         _checkedDueBatches.remove(alertId);
         debugPrint(

@@ -47,7 +47,11 @@ final receivingsProvider = StreamProvider.autoDispose
           .watchReceivings(key.id, key.assignmentId, key.receiptId),
     );
 
-final captureProvider = Provider((ref) => ScanCaptureService());
+final captureProvider = Provider((ref) {
+  final capture = ScanCaptureService();
+  ref.onDispose(() { capture.close(); });
+  return capture;
+});
 final reviewsPageProvider = StreamProvider.autoDispose
     .family<List<RequisitionReview>, ({String id, RequisitionReview? after})>(
       (ref, cursor) => ref

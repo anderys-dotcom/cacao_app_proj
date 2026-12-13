@@ -229,10 +229,13 @@ class InventoryReportLoader {
             .orderBy('createdAt'),
       );
       final balances = <String, int>{};
+      final movementsByItem =
+          <String, List<QueryDocumentSnapshot<Map<String, dynamic>>>>{};
       for (final movement in movements) {
         final data = movement.data();
         final id = data['itemId'] as String?;
         if (id == null) continue;
+        movementsByItem.putIfAbsent(id, () => []).add(movement);
         final quantity = data['quantity'] as int? ?? 0;
         balances[id] =
             (balances[id] ?? 0) + (data['type'] == 'in' ? quantity : -quantity);
@@ -268,7 +271,7 @@ class InventoryReportLoader {
                 : 'OK',
             balance == null
                 ? 'Cost unavailable'
-                : await _costValue(item.id, movements),
+                : await _costValue(item.id, movementsByItem[item.id] ?? const []),
           ]);
         }
       }
