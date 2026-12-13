@@ -459,7 +459,7 @@ class _DryQuoteReceiptFormState extends ConsumerState<DryQuoteReceiptForm> {
                           appMessage(
                             payment.payableWeightG == 0
                                 ? 'Closed without payment.'
-                                : 'Receipt saved.',
+                                : 'Purchase receipt saved. Record the physical arrival in Receiving after purchasing is marked done.',
                           );
                         }
                       } catch (error) {
@@ -473,7 +473,7 @@ class _DryQuoteReceiptFormState extends ConsumerState<DryQuoteReceiptForm> {
               child: Text(
                 payment.payableWeightG == 0
                     ? 'Close without payment'
-                    : 'Record receipt',
+                    : 'Save purchase receipt',
               ),
             ),
         ],

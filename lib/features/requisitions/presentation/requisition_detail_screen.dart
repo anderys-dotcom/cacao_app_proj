@@ -232,7 +232,8 @@ class _DetailState extends ConsumerState<RequisitionDetailScreen> {
                 RequisitionProgress(status: requisitionRecordStatus(h.status)),
                 AppSpacing.gap,
                 if (h.status == RequisitionStatus.submitted &&
-                    actor.role.canReviewRequisitions)
+                    (actor.role.canReviewRequisitions ||
+                        actor.role == UserRole.procurementOfficer))
                   SecondaryButton(
                     'Record manager decision',
                     icon: Icons.rate_review_outlined,
@@ -397,7 +398,7 @@ class _AssignmentSummary extends ConsumerWidget {
           children: [
             for (final line in lines)
               Text(
-                '${line.receiptNo}: ${line.itemName} · ${quantityLabel(line.quantity, line.pricingUnit)} × ${priceLabel(line.unitPrice, line.pricingUnit)} = ${amountPesos(receiptAmount(line))}',
+                'Receipt ${line.receiptNo}: ${line.itemName} · ${quantityLabel(line.quantity, line.pricingUnit)} × ${priceLabel(line.unitPrice, line.pricingUnit)} = ${amountPesos(receiptAmount(line))} · ${line.arrivalStatus}',
               ),
             Text('Receipts: ${amountPesos(receiptTotal(lines))}'),
             if (assignment.amountIssued != null)
@@ -539,6 +540,10 @@ class _ReviewHistoryState extends ConsumerState<_ReviewHistory> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(review.decision.label),
+                      if (review.recordedOnBehalfOfManager)
+                        const Text(
+                          'Entered by procurement staff from a signed manager decision',
+                        ),
                       if (review.remarks.isNotEmpty) Text(review.remarks),
                       ScanPageList(
                         count: review.scanIds.length,

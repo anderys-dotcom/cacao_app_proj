@@ -119,13 +119,18 @@ class PinService {
   Future<void> save(PinRecord record) async {
     final value = jsonEncode(record.toJson());
     await storage.write(key: _keyFor(record.uid), value: value);
-    await storage.write(key: key, value: value);
   }
 
   Future<void> clear() => storage.delete(key: key);
   Future<void> clearFor(String uid) => storage.delete(key: _keyFor(uid));
 
   Future<PinRecord> create(String uid, String pin, int authTime) async {
+    final record = await createVerifier(uid, pin, authTime);
+    await save(record);
+    return record;
+  }
+
+  Future<PinRecord> createVerifier(String uid, String pin, int authTime) async {
     if ((pin.length != 4 && pin.length != 6) ||
         !RegExp(r'^\d+$').hasMatch(pin)) {
       throw const FormatException('Use 4 or 6 digits');
@@ -141,7 +146,6 @@ class PinService {
       authTime: authTime,
       highestTime: DateTime.now().toUtc().millisecondsSinceEpoch ~/ 1000,
     );
-    await save(record);
     return record;
   }
 

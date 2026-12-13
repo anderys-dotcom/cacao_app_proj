@@ -33,7 +33,7 @@ class _ReviewState extends ConsumerState<RequisitionReviewScreen> {
   DateTime date = DateTime.now();
   List<Uint8List> pages = [];
   bool busy = true;
-  bool queued = false;
+  bool saved = false;
   String? message;
   late final String uid, origin;
   late final ScanCaptureService capture;
@@ -136,8 +136,12 @@ class _ReviewState extends ConsumerState<RequisitionReviewScreen> {
 
   Future<void> save() async {
     if (busy || !form.currentState!.validate()) return;
-    final problem = decision == ReviewDecision.approved && pages.isEmpty
-        ? 'Attach at least one signed page for approval.'
+    final actor = ref.read(staffProvider).value;
+    final recordingForManager = actor?.role == UserRole.procurementOfficer;
+    final problem =
+        (decision == ReviewDecision.approved || recordingForManager) &&
+            pages.isEmpty
+        ? 'Attach the manager’s signed decision page.'
         : Scan.payloadError(pages, name.text, remarks.text);
     if (problem != null) {
       setState(() => message = problem);
@@ -152,7 +156,6 @@ class _ReviewState extends ConsumerState<RequisitionReviewScreen> {
         !mounted) {
       return;
     }
-    final actor = ref.read(staffProvider).value;
     if (actor?.uid != uid) return;
     final header = widget.header;
     final current = ref.read(entryProvider(header.id)).value?.requisition;
@@ -165,8 +168,9 @@ class _ReviewState extends ConsumerState<RequisitionReviewScreen> {
       );
       return;
     }
+    setState(() => busy = true);
     try {
-      final commit = ref
+      await ref
           .read(requisitionsProvider)
           .recordDecision(
             widget.header,
@@ -177,17 +181,16 @@ class _ReviewState extends ConsumerState<RequisitionReviewScreen> {
             remarks: remarks.text,
             pages: pages,
           );
-      unawaited(
-        commit.then((_) => capture.discard(origin)).catchError((Object e) {
-          appMessage(
-            'Review of ${header.requisitionNo} could not sync. Reopen the requisition. $e',
-          );
-        }),
-      );
-      queued = true;
+      await capture.discard(origin);
+      if (!mounted) return;
+      saved = true;
+      appMessage('Manager decision recorded.');
       Navigator.pop(context);
     } catch (e) {
-      setState(() => message = 'Could not record the decision. $e');
+      if (mounted)
+        setState(() => message = 'Could not record the decision. $e');
+    } finally {
+      if (mounted) setState(() => busy = false);
     }
   }
 
@@ -196,16 +199,19 @@ class _ReviewState extends ConsumerState<RequisitionReviewScreen> {
     final actor = ref.watch(staffProvider).value;
     if (actor == null ||
         actor.uid != uid ||
-        !actor.role.canReviewRequisitions) {
+        !actor.role.canReviewRequisitions &&
+            actor.role != UserRole.procurementOfficer) {
       return const Scaffold(
-        body: AppAsyncState('Only a manager or admin can review requisitions.'),
+        body: AppAsyncState(
+          'Staff access is required to record a manager decision.',
+        ),
       );
     }
     final local = MaterialLocalizations.of(context);
     return PopScope(
       canPop: !busy,
       onPopInvokedWithResult: (popped, _) {
-        if (popped && !queued) {
+        if (popped && !saved) {
           unawaited(capture.discard(origin).catchError((Object _) {}));
         }
       },
@@ -225,13 +231,18 @@ class _ReviewState extends ConsumerState<RequisitionReviewScreen> {
                       widget.header.requisitionNo,
                       style: Theme.of(context).textTheme.titleMedium,
                     ),
+                    if (actor.role == UserRole.procurementOfficer)
+                      const Text(
+                        'Record the manager’s decision from a signed page. Your account will be listed as the person who entered it.',
+                      ),
                     AppSpacing.gap,
                     DropdownButtonFormField<ReviewDecision>(
                       key: ValueKey(decision),
                       initialValue:
                           decision == ReviewDecision.denied ||
                               (decision == ReviewDecision.approved &&
-                                  actor.uid == widget.header.preparedBy)
+                                  actor.uid == widget.header.preparedBy &&
+                                  actor.role != UserRole.procurementOfficer)
                           ? null
                           : decision,
                       isExpanded: true,
@@ -242,7 +253,8 @@ class _ReviewState extends ConsumerState<RequisitionReviewScreen> {
                         for (final d in ReviewDecision.values)
                           if (d != ReviewDecision.denied &&
                               (d != ReviewDecision.approved ||
-                                  actor.uid != widget.header.preparedBy))
+                                  actor.uid != widget.header.preparedBy ||
+                                  actor.role == UserRole.procurementOfficer))
                             DropdownMenuItem(value: d, child: Text(d.label)),
                       ],
                       onChanged: (d) => setState(() {
@@ -281,7 +293,8 @@ class _ReviewState extends ConsumerState<RequisitionReviewScreen> {
                     ),
                     AppSpacing.gap,
                     Text(
-                      decision == ReviewDecision.approved
+                      decision == ReviewDecision.approved ||
+                              actor.role == UserRole.procurementOfficer
                           ? 'Scanned pages *'
                           : 'Scanned pages',
                       style: Theme.of(context).textTheme.titleMedium,

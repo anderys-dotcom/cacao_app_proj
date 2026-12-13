@@ -20,6 +20,8 @@ import 'package:material_ui/material_ui.dart';
 class _FakeUsersRepository extends Fake implements UsersRepository {
   bool? active;
   UserRole? managedRole;
+  String? managedUsername;
+  Object? saveFailure;
   @override
   Future<void> manageUser({
     required String adminUid,
@@ -29,8 +31,10 @@ class _FakeUsersRepository extends Fake implements UsersRepository {
     required UserRole role,
     required bool isActive,
   }) async {
+    if (saveFailure case final failure?) throw failure;
     active = isActive;
     managedRole = role;
+    managedUsername = username;
   }
 
   String? savedName;
@@ -49,6 +53,7 @@ class _FakeUsersRepository extends Fake implements UsersRepository {
     bool clearAvatar = false,
     NotificationPreferences? notificationPreferences,
   }) async {
+    if (saveFailure case final failure?) throw failure;
     savedName = name;
     savedCoOpName = coOpName;
     savedPhone = phone;
@@ -176,6 +181,32 @@ void main() {
     expect(find.text('Manage users'), findsOneWidget);
   });
 
+  testWidgets('admin username save shows a permission error instead of a connection error',
+      (tester) async {
+    final repo = _FakeUsersRepository()
+      ..saveFailure = FirebaseException(plugin: 'cloud_firestore', code: 'permission-denied');
+    final admin = AppUser(uid: 'admin', name: 'Admin', username: 'admin',
+      email: 'admin@example.test', role: UserRole.admin,
+      createdAt: sampleUser.createdAt);
+    await tester.pumpWidget(ProviderScope(
+      overrides: [
+        staffProvider.overrideWith((_) => Stream.value(admin)),
+        staffDirectoryProvider.overrideWith((_) => Stream.value([admin])),
+        usersRepositoryProvider.overrideWithValue(repo),
+      ],
+      child: const MaterialApp(home: ManageUsersScreen()),
+    ));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Admin'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.widgetWithText(TextFormField, 'Username'), 'new_admin');
+    await tester.tap(find.text('Save changes'));
+    await tester.pumpAndSettle();
+    expect(find.text('This account change was denied. Sign in again, then retry.'), findsOneWidget);
+    expect(find.text('Staff account'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('ProfileScreen displays user data, validates, and saves edits', (
     tester,
   ) async {
@@ -218,6 +249,7 @@ void main() {
     await tester.tap(find.text('Save Changes'));
     await tester.pump();
     expect(find.text('Enter your display name.'), findsOneWidget);
+    expect(find.text('Check the highlighted profile fields.'), findsOneWidget);
     expect(repo.savedName, isNull);
 
     // Valid edit saves cleanly
@@ -231,6 +263,12 @@ void main() {
     expect(repo.savedCoOpName, 'New Cacao Co-op');
     expect(repo.savedPhone, '09171234567');
     expect(find.text('Profile updated.'), findsOneWidget);
+
+    repo.saveFailure = StateError('Storage unavailable');
+    await tester.tap(find.text('Save Changes'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Could not save profile: Bad state: Storage unavailable'), findsOneWidget);
+    repo.saveFailure = null;
 
     // Toggle notification preference
     await tester.ensureVisible(find.text('Low stock warnings'));

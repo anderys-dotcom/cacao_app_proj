@@ -87,20 +87,25 @@ class SuppliersRepository {
     String? notes,
   }) async {
     final cleanName = name.trim();
-    final phone = contactNumber?.trim() ?? '';
+    final phone = contactNumber?.trim();
     if (validateSupplierName(cleanName) != null ||
-        validateSupplierPhone(phone) != null ||
+        (phone != null && validateSupplierPhone(phone) != null) ||
         (notes?.length ?? 0) > 300 ||
         !['regular', 'non_regular'].contains(supplierType)) {
       throw ArgumentError('Check the supplier details and try again.');
     }
-    final existing = await suppliers.get(const GetOptions(source: Source.server));
-    final duplicate = duplicateSupplier(
-      existing.docs.map((doc) => doc.data()),
-      cleanName,
-      excludingId: id,
+    // Older supplier records may lack fields required by the current model.
+    // Duplicate detection only needs names, so do not deserialize every record.
+    final existing = await _firestore.collection('suppliers').get(
+      const GetOptions(source: Source.server),
     );
-    if (duplicate != null) throw DuplicateSupplierException(duplicate.name);
+    for (final doc in existing.docs) {
+      final existingName = doc.data()['name'];
+      if (doc.id != id && existingName is String &&
+          normalizedSupplierName(existingName) == normalizedSupplierName(cleanName)) {
+        throw DuplicateSupplierException(existingName);
+      }
+    }
 
     final raw = _firestore.collection('suppliers');
     final ref = raw.doc(id);
@@ -141,8 +146,8 @@ class SuppliersRepository {
             ? current.data()!['isRegular'] == true
             : supplierType == 'regular',
         'isActive': isActive,
-        'phone': phone,
-        'contactNumber': phone,
+        if (id == null || phone != null) 'phone': phone ?? '',
+        if (id == null || phone != null) 'contactNumber': phone ?? '',
         'address': address?.trim() ?? '',
         'notes': notes?.trim() ?? '',
         'updatedAt': FieldValue.serverTimestamp(),

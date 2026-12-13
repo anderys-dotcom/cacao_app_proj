@@ -124,16 +124,23 @@ class UsersRepository {
         final old = usernames.doc(current.username);
         final reserved = await tx.get(next);
         final previous = await tx.get(old);
-        if (reserved.exists) throw StateError('Username is already in use.');
+        if (reserved.exists && reserved.data()?.uid != current.uid) {
+          throw StateError('Username is already in use.');
+        }
+        if (reserved.exists && reserved.data()?.email != current.email) {
+          throw StateError('This username link needs administrator review.');
+        }
         if (previous.data()?.uid == original.uid) tx.delete(old);
-        tx.set(
-          next,
-          UsernameEntry(
-            username: normalized,
-            email: current.email,
-            uid: current.uid,
-          ),
-        );
+        if (!reserved.exists) {
+          tx.set(
+            next,
+            UsernameEntry(
+              username: normalized,
+              email: current.email,
+              uid: current.uid,
+            ),
+          );
+        }
       }
       tx.update(target, {
         'name': trimmedName,

@@ -125,10 +125,22 @@ class _StaffFormState extends ConsumerState<_StaffForm> {
             ? 'Email is already in use.'
             : (e.message ?? e.code),
       );
+    } on FirebaseException catch (e) {
+      if (!mounted) return;
+      setState(() => error = switch (e.code) {
+        'permission-denied' => 'This account change was denied. Sign in again, then retry.',
+        'unavailable' => 'Connection unavailable. Check your connection and retry.',
+        'aborted' => 'This account changed. Reopen it and retry.',
+        _ => 'Could not save this change (${e.code}). ${e.message ?? ''}',
+      });
     } catch (e) {
       if (!mounted) return;
       setState(
-        () => error = e is StateError ? e.message : 'Could not save this change. Check your connection and try again.',
+        () => error = e is StateError
+            ? e.message
+            : e is ArgumentError
+            ? e.message?.toString() ?? 'Check the account details.'
+            : 'Could not save this change. $e',
       );
     } finally {
       if (mounted) setState(() => busy = false);
@@ -150,7 +162,10 @@ class _StaffFormState extends ConsumerState<_StaffForm> {
   }
 
   Future<void> save() async {
-    if (!form.currentState!.validate()) return;
+    if (!form.currentState!.validate()) {
+      setState(() => error = 'Check the highlighted fields before saving.');
+      return;
+    }
     await run(() async {
       final user = widget.user;
       if (user != null) return update(user, changeStatus: false);

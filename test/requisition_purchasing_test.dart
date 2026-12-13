@@ -9,12 +9,67 @@ import 'package:cacao_app_prototype/models/supplier.dart';
 import 'package:cacao_app_prototype/models/inventory_item.dart';
 import 'package:cacao_app_prototype/models/firestore_enums.dart';
 import 'package:cacao_app_prototype/models/assignment_receipt.dart';
+import 'package:cacao_app_prototype/models/requisition_item.dart';
+import 'package:cacao_app_prototype/data/requisitions_repository.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
 void main() {
+  testWidgets('single-line receipt reviews filled purchase details before editing',
+      (tester) async {
+    final header = Requisition(
+      id: 'req', requisitionNo: 'REQ-TEST',
+      triggerType: RequisitionTriggerType.urgentRequest,
+      preparedBy: 'u', preparedByName: 'Buyer',
+      status: RequisitionStatus.approved, notes: '',
+      createdAt: Timestamp.now(), assignmentIds: const ['a'], revision: 2,
+    );
+    final assignment = RequisitionAssignment(
+      id: 'a', consolidatorId: 'c', consolidatorName: 'Buyer',
+      supplierId: 's', supplierName: 'Seller', assignedAt: Timestamp.now(),
+      status: AssignmentStatus.issued, amountIssued: 1000, receiptIds: const [],
+    );
+    const item = InventoryItem(
+      id: 'pouch', name: 'Pouch', category: InventoryCategory.packaging,
+      variant: InventoryVariant.pouch, unit: InventoryUnit.pcs,
+      quantityOnHand: 10, reorderLevel: 2,
+    );
+    const line = RequisitionItem(
+      id: 'line', itemId: 'pouch', itemName: 'Pouch',
+      quantityRequested: 2, estimatedUnitPrice: 150, pricingUnit: 'pcs',
+    );
+    const key = (id: 'req', assignmentId: 'a');
+    await tester.pumpWidget(ProviderScope(
+      overrides: [
+        entryProvider('req').overrideWith(
+          (_) => Stream.value((requisition: header, pending: false))),
+        assignmentProvider(key).overrideWith(
+          (_) => Stream.value((assignment: assignment, pending: false))),
+        receiptsProvider(key).overrideWith((_) async => []),
+        detailProvider('req').overrideWith(
+          (_) async => SavedRequisition(header, [line])),
+        partnersProvider.overrideWith((_) async => (
+          suppliers: <Supplier>[], consolidators: <Consolidator>[], cached: false)),
+        catalogProvider.overrideWith((_) async => (
+          items: <InventoryItem>[item], cached: false)),
+      ],
+      child: MaterialApp(theme: AppTheme.lightTheme,
+        home: const RequisitionAssignmentScreen('req', 'a')),
+    ));
+    await tester.pumpAndSettle();
+    expect(find.text('Item: Pouch'), findsOneWidget);
+    expect(find.text('Quantity: 2'), findsOneWidget);
+    expect(find.text('Change item, quantity, or price'), findsOneWidget);
+    expect(find.widgetWithText(TextFormField, 'Purchased quantity (pieces) *'), findsNothing);
+    await tester.drag(find.byType(ListView).first, const Offset(0, -450));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Change item, quantity, or price'));
+    await tester.pumpAndSettle();
+    expect(find.widgetWithText(TextFormField, 'Purchased quantity (pieces) *'), findsOneWidget);
+  });
+
   test('receipt totals and cash difference use exact centavos', () {
     const lines = [
       AssignmentReceipt(

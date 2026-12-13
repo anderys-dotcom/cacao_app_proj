@@ -544,6 +544,9 @@ service cloud.firestore {
     function canReviewRequisitions() {
       return request.auth != null && role() in ['admin', 'manager'];
     }
+    function canRecordManagerDecision() {
+      return canReviewRequisitions() || officer();
+    }
 
     function reviewAction(status) {
       return status == 'approved' ? 'approve' : status == 'draft' ? 'return_for_revision' : 'cancel';
@@ -619,13 +622,13 @@ service cloud.firestore {
         let a = request.resource.data.lastAssignmentId;
         let after = getAfter(assignmentPath(a)).data;
         return resource.data.status == 'approved' && request.resource.data.status == 'approved'
+          && resource.data.get('assignmentIds', []).size() == 0
+          && resource.data.get('openAssignmentCount', 0) == 0
+          && resource.data.get('lastAssignmentId', null) == null
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
             'assignmentIds','openAssignmentCount','lastAssignmentId','revision'])
-          && request.resource.data.assignmentIds.size() == resource.data.get('assignmentIds', []).size() + 1
-          && request.resource.data.assignmentIds.hasAll(resource.data.get('assignmentIds', []))
-          && a in request.resource.data.assignmentIds
-          && !(a in resource.data.get('assignmentIds', []))
-          && request.resource.data.openAssignmentCount == resource.data.get('openAssignmentCount', 0) + 1
+          && request.resource.data.assignmentIds == [a]
+          && request.resource.data.openAssignmentCount == 1
           && !exists(assignmentPath(a)) && after.status == 'assigned'
           && logged(id, 'assign', request.resource.data.revision);
       }
@@ -676,9 +679,11 @@ service cloud.firestore {
         let path = /databases/$(database)/documents/requisitions/$(id)/reviews/$(round);
         let review = getAfter(path).data;
         return !exists(path) && review.recordedBy == request.auth.uid
+          && review.get('recordedOnBehalfOfManager', false) == officer()
           && (status == 'approved'
             ? review.decision == 'approved' && review.scanIds.size() > 0 && hasSignedPage(review, round)
-            : review.decision == (status == 'draft' ? 'returned_for_revision' : 'cancelled'));
+            : review.decision == (status == 'draft' ? 'returned_for_revision' : 'cancelled')
+              && (!officer() || (review.scanIds.size() > 0 && hasSignedPage(review, round))));
       }
 
       function hasPurchaseProof(assignmentId) {
@@ -692,12 +697,12 @@ service cloud.firestore {
               && exists(/databases/$(database)/documents/requisitions/$(id)/assignments/$(assignmentId)/receipts/$(receiptIds[0]))));
       }
 
-      allow update: if canReviewRequisitions()
+      allow update: if canRecordManagerDecision()
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status','revision'])
         && request.resource.data.revision == resource.data.get('revision', 0) + 1
         && ((resource.data.status == 'submitted'
               && request.resource.data.status in ['approved','draft','cancelled']
-              && (request.resource.data.status != 'approved' || resource.data.preparedBy != request.auth.uid)
+              && (request.resource.data.status != 'approved' || resource.data.preparedBy != request.auth.uid || officer())
               && hasNewReview(request.resource.data.status, request.resource.data.revision)
               && logged(id, reviewAction(request.resource.data.status), request.resource.data.revision))
           || (resource.data.status == 'denied' && request.resource.data.status in ['draft','cancelled']
@@ -1207,16 +1212,19 @@ service cloud.firestore {
           let after = getAfter(path).data;
           return get(path).data.status == 'submitted'
             && round == 'round-' + string(after.revision)
-            && data.keys().hasOnly(['decision','reviewerName','recordedBy','scanIds','remarks','decidedAt'])
+            && data.keys().hasOnly(['decision','reviewerName','recordedBy','scanIds','remarks','decidedAt','recordedOnBehalfOfManager'])
             && ((data.decision == 'approved' && after.status == 'approved')
               || (data.decision == 'returned_for_revision' && after.status == 'draft')
               || (data.decision == 'cancelled' && after.status == 'cancelled'))
             && (data.decision == 'approved' || (data.remarks is string && data.remarks.matches('.*[^\\s].*')))
-            && data.recordedBy == request.auth.uid && data.reviewerName is string
+            && data.recordedBy == request.auth.uid
+            && data.get('recordedOnBehalfOfManager', false) == officer()
+            && (!officer() || (data.scanIds.size() > 0 && hasSignedPage(data, round)))
+            && data.reviewerName is string
             && data.reviewerName.matches('.*[^\\s].*') && data.remarks is string && data.decidedAt is timestamp
             && data.scanIds is list && data.scanIds.size() <= 497 && data.scanIds.toSet().size() == data.scanIds.size();
         }
-        allow create: if canReviewRequisitions() && validReview(request.resource.data);
+        allow create: if canRecordManagerDecision() && validReview(request.resource.data);
       }
 
       match /items/{line} {
@@ -1491,9 +1499,9 @@ service cloud.firestore {
       }
       function reviewLogTransition(id, action, after) {
         let before = get(/databases/$(database)/documents/requisitions/$(id)).data;
-        return canReviewRequisitions() && after.revision == before.get('revision', 0) + 1
+        return canRecordManagerDecision() && after.revision == before.get('revision', 0) + 1
           && ((before.status == 'submitted' && action == 'approve'
-                && after.status == 'approved' && before.preparedBy != request.auth.uid)
+                && after.status == 'approved' && (before.preparedBy != request.auth.uid || officer()))
             || (before.status in ['submitted','denied']
               && ((action == 'return_for_revision' && after.status == 'draft')
                 || (action == 'cancel' && after.status == 'cancelled'))));

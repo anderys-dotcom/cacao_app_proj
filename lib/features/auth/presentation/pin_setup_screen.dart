@@ -1,4 +1,5 @@
 import 'dart:math' as math;
+import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 
@@ -55,13 +56,16 @@ class _PinSetupScreenState extends State<PinSetupScreen> {
     setState(() => busy = true);
     try {
       await widget.onSetup(digits);
-    } catch (_) {
+    } catch (failure) {
+      debugPrint('PIN setup failed: $failure');
       if (mounted) {
         setState(() {
           digits = '';
           first = '';
           confirming = false;
-          error = 'Could not save PIN. Try again.';
+          error = failure is TimeoutException
+              ? 'Saving took too long. Please try again.'
+              : 'Could not save PIN. Please try again.';
         });
       }
     } finally {
@@ -138,7 +142,7 @@ class _PinSetupScreenState extends State<PinSetupScreen> {
                           height: 44,
                           child: Center(
                             child: Text(
-                              error ??
+                              busy ? 'Saving PIN…' : error ??
                                   (confirming
                                       ? 'Enter your PIN again'
                                       : 'Choose your PIN'),
@@ -152,6 +156,10 @@ class _PinSetupScreenState extends State<PinSetupScreen> {
                           ),
                         ),
                         const SizedBox(height: 16),
+                        if (busy) ...[
+                          const CircularProgressIndicator(),
+                          const SizedBox(height: 16),
+                        ],
                         PinKeypad(
                           palette: palette,
                           keySize: keySize,

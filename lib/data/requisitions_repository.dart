@@ -421,10 +421,13 @@ class RequisitionsRepository {
     if (header.status != RequisitionStatus.submitted) {
       throw StateError('Only submitted requisitions can be reviewed.');
     }
-    if (!actor.role.canReviewRequisitions) {
-      throw StateError('Only a manager or admin can review this requisition.');
+    final recordingForManager = actor.role == UserRole.procurementOfficer;
+    if (!actor.role.canReviewRequisitions && !recordingForManager) {
+      throw StateError('Staff access is required to record this decision.');
     }
-    if (decision == ReviewDecision.approved && actor.uid == header.preparedBy) {
+    if (decision == ReviewDecision.approved &&
+        actor.uid == header.preparedBy &&
+        !recordingForManager) {
       throw StateError('The preparer cannot approve their own requisition.');
     }
     if (decision == ReviewDecision.denied) {
@@ -437,8 +440,9 @@ class RequisitionsRepository {
     }
     final name = reviewerName.trim();
     if (name.isEmpty) throw ArgumentError('Enter the manager’s name.');
-    if (decision == ReviewDecision.approved && pages.isEmpty) {
-      throw ArgumentError('Attach at least one signed page for approval.');
+    if ((decision == ReviewDecision.approved || recordingForManager) &&
+        pages.isEmpty) {
+      throw ArgumentError('Attach the manager’s signed decision page.');
     }
     final problem = Scan.payloadError(pages, name, remarks);
     if (problem != null) throw ArgumentError(problem);
@@ -473,6 +477,7 @@ class RequisitionsRepository {
         scanIds: ids,
         remarks: remarks.trim(),
         decidedAt: Timestamp.fromDate(decidedAt),
+        recordedOnBehalfOfManager: recordingForManager,
       ),
     );
     batch.update(requisitions.doc(header.id), {
@@ -594,7 +599,7 @@ class RequisitionsRepository {
     }
   }
 
-  Future<void> assign(
+  Future<String> assign(
     Requisition header,
     AppUser actor,
     Consolidator consolidator,
@@ -603,6 +608,9 @@ class RequisitionsRepository {
   }) async {
     if (header.status != RequisitionStatus.approved) {
       throw StateError('Only approved requisitions can receive assignments.');
+    }
+    if (header.assignmentIds?.isNotEmpty == true) {
+      throw StateError('This purchase request already has a consolidator.');
     }
     if (!consolidator.isActive) {
       throw StateError('Select an active consolidator.');
@@ -614,6 +622,9 @@ class RequisitionsRepository {
       throw StateError('Select an active supplier.');
     }
     final prior = await loadAssignments(header);
+    if (prior.isNotEmpty) {
+      throw StateError('This purchase request already has a consolidator.');
+    }
     final ref = assignments(header.id).doc();
     final batch = _firestore.batch();
     batch.set(
@@ -633,15 +644,14 @@ class RequisitionsRepository {
     );
     final revision = header.revision + 1;
     batch.update(requisitions.doc(header.id), {
-      'assignmentIds': [...prior.map((a) => a.id), ref.id],
-      'openAssignmentCount':
-          prior.where((a) => a.status != AssignmentStatus.reconciled).length +
-          1,
+      'assignmentIds': [ref.id],
+      'openAssignmentCount': 1,
       'lastAssignmentId': ref.id,
       'revision': revision,
     });
     _log(batch, header.id, header.requisitionNo, actor, 'assign', revision);
-    return batch.commit();
+    await batch.commit();
+    return ref.id;
   }
 
   CollectionReference<SupplierQuote> _quotes(
@@ -765,7 +775,11 @@ class RequisitionsRepository {
     await batch.commit();
   }
 
-  Future<SupplierQuote?> getAssignmentQuote(String requisitionId, String assignmentId, String quoteId) async =>
+  Future<SupplierQuote?> getAssignmentQuote(
+    String requisitionId,
+    String assignmentId,
+    String quoteId,
+  ) async =>
       (await _quotes(requisitionId, assignmentId).doc(quoteId).get()).data();
 
   Stream<List<Inspection>> watchPickupInspections(
@@ -828,8 +842,10 @@ class RequisitionsRepository {
       )).data();
       if (quote == null ||
           quote.status != QuoteStatus.agreed ||
-          (current.supplierId.isNotEmpty && quote.supplierId != current.supplierId) ||
-          (current.supplierName.isNotEmpty && quote.supplierName != current.supplierName) ||
+          (current.supplierId.isNotEmpty &&
+              quote.supplierId != current.supplierId) ||
+          (current.supplierName.isNotEmpty &&
+              quote.supplierName != current.supplierName) ||
           quote.quantityG != current.agreedQuantityG ||
           quote.pricePerKg != current.agreedPricePerKg) {
         throw StateError(
@@ -1186,7 +1202,8 @@ class RequisitionsRepository {
     if (assignment.status != AssignmentStatus.assigned) {
       throw StateError('Cash has already been issued for this assignment.');
     }
-    if ((!assignment.isDryPurchase || assignment.supplierId.isNotEmpty) && assignment.supplierId != supplier.id ||
+    if ((!assignment.isDryPurchase || assignment.supplierId.isNotEmpty) &&
+            assignment.supplierId != supplier.id ||
         amountIssued < 0 ||
         issuedByName.trim().isEmpty) {
       throw ArgumentError('Check the supplier, amount and cashier name.');
@@ -1298,67 +1315,45 @@ class RequisitionsRepository {
   /// Finds outstanding purchase lines across requisitions in bounded pages.
   Future<List<ReceivingQueueEntry>> loadReceivingQueue() async {
     final result = <ReceivingQueueEntry>[];
-    final headers = <String, Requisition?>{};
-    final buyers = <String, RequisitionAssignment?>{};
-    QueryDocumentSnapshot<AssignmentReceipt>? cursor;
-    final group = _firestore
-        .collectionGroup('receipts')
-        .withConverter(
-          fromFirestore: AssignmentReceipt.fromFirestore,
-          toFirestore: (AssignmentReceipt value, _) => value.toFirestore(),
-        );
-    while (true) {
-      var query = group.orderBy(FieldPath.documentId).limit(50);
-      if (cursor != null) query = query.startAfterDocument(cursor);
-      final page = await query.get();
-      for (final doc in page.docs) {
-        final receipt = doc.data();
-        if (receipt.isFullyReceived) {
-          continue;
+    final inventory = InventoryRepository(_firestore);
+    for (final status in [
+      RequisitionStatus.purchased,
+      RequisitionStatus.reconciled,
+    ]) {
+      QueryDocumentSnapshot<Requisition>? cursor;
+      while (true) {
+        var query = requisitions
+            .where('status', isEqualTo: status.wireValue)
+            .limit(50);
+        if (cursor != null) query = query.startAfterDocument(cursor);
+        final page = await query.get(const GetOptions(source: Source.server));
+        for (final headerDoc in page.docs) {
+          final header = headerDoc.data();
+          for (final assignment in await loadAssignments(header)) {
+            if (assignment.status != AssignmentStatus.issued &&
+                assignment.status != AssignmentStatus.reconciled) {
+              continue;
+            }
+            for (final receipt in await loadReceipts(header.id, assignment)) {
+              if (receipt.isFullyReceived ||
+                  await inventory.getStockMovement(
+                        'purchase_${assignment.id}_${receipt.id}',
+                      ) !=
+                      null) {
+                continue;
+              }
+              result.add((
+                header: header,
+                assignment: assignment,
+                receipt: receipt,
+                pending: headerDoc.metadata.hasPendingWrites,
+              ));
+            }
+          }
         }
-        final assignmentRef = doc.reference.parent.parent;
-        final headerRef = assignmentRef?.parent.parent;
-        if (assignmentRef == null ||
-            headerRef == null ||
-            headerRef.parent.id != 'requisitions') {
-          continue;
-        }
-        final headerId = headerRef.id;
-        final assignmentKey = '$headerId/${assignmentRef.id}';
-        if (!headers.containsKey(headerId)) {
-          headers[headerId] = await getRequisition(headerId);
-        }
-        final header = headers[headerId];
-        if (header == null ||
-            (header.status != RequisitionStatus.purchased &&
-                header.status != RequisitionStatus.reconciled)) {
-          continue;
-        }
-        if (!buyers.containsKey(assignmentKey)) {
-          buyers[assignmentKey] = (await assignments(
-            headerId,
-          ).doc(assignmentRef.id).get()).data();
-        }
-        final assignment = buyers[assignmentKey];
-        if (assignment == null ||
-            (assignment.status != AssignmentStatus.issued &&
-                assignment.status != AssignmentStatus.reconciled)) {
-          continue;
-        }
-        final legacy = await InventoryRepository(_firestore)
-            .getStockMovement('purchase_${assignment.id}_${receipt.id}');
-        if (legacy != null) {
-          continue;
-        }
-        result.add((
-          header: header,
-          assignment: assignment,
-          receipt: receipt,
-          pending: doc.metadata.hasPendingWrites,
-        ));
+        if (page.docs.length < 50) break;
+        cursor = page.docs.last;
       }
-      if (page.docs.length < 50) break;
-      cursor = page.docs.last;
     }
     result.sort(
       (a, b) => a.header.requisitionNo.compareTo(b.header.requisitionNo),

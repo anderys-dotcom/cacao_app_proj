@@ -405,13 +405,14 @@ function actionLog(rid, actor, action, revision) {
   });
 }
 
-function decisionBatch(rid, actor, status, revision, ids) {
+function decisionBatch(rid, actor, status, revision, ids, onBehalf = false) {
   const path = 'requisitions/' + rid;
   const round = 'round-' + revision;
   return [
     write(path, {status, revision}, true),
     write(path + '/reviews/' + round, {decision:status === 'draft' ? 'returned_for_revision' : status,
-      reviewerName:'Maria Reyes', recordedBy:actor.uid, scanIds:ids, remarks:'Paper decision', decidedAt:ts}),
+      reviewerName:'Maria Reyes', recordedBy:actor.uid, scanIds:ids, remarks:'Paper decision', decidedAt:ts,
+      ...(onBehalf ? {recordedOnBehalfOfManager:true} : {})}),
     actionLog(rid, actor, status === 'approved' ? 'approve' : status === 'draft' ? 'return_for_revision' : 'cancel', revision),
     ...ids.map((pageId, i) => write('scans/' + pageId, {requisitionId:rid, reviewId:round, page:i + 1,
       mimeType:'image/jpeg', dataBase64:'/9j/2Q==', createdAt:ts})),
@@ -477,6 +478,19 @@ test('manager can return and cancel, but cannot approve their own requisition', 
   await check(commit(manager.token,write(legacyPath,{status:'draft',revision:3},true),actionLog(legacy,manager,'return_for_revision',3)));
 });
 
+test('procurement staff record signed manager decisions with their own audit identity', async () => {
+  const approved = await submitted('staff-approval');
+  const signed = decisionBatch(approved, buyer, 'approved', 3, [approved+'-signed'], true);
+  await check(commit(buyer.token, ...decisionBatch(approved, buyer, 'approved', 3, [], true)), 403);
+  await check(commit(buyer.token, ...decisionBatch(approved, buyer, 'approved', 3, [approved+'-signed'])), 403);
+  await check(commit(buyer.token, ...signed));
+  const returned = await submitted('staff-return');
+  await check(commit(buyer.token, ...decisionBatch(returned, buyer, 'draft', 3, [], true)), 403);
+  await check(commit(buyer.token, ...decisionBatch(returned, buyer, 'draft', 3, [returned+'-signed'], true)));
+  const managerOnly = await submitted('manager-flag');
+  await check(commit(manager.token, ...decisionBatch(managerOnly, manager, 'approved', 3, [managerOnly+'-signed'], true)), 403);
+});
+
 function assignmentLog(rid, assignmentId, actor, action, sequence, values) {
   return write('activityLogs/' + rid + '_' + assignmentId + '_' + sequence, {
     action, entityType:'requisitionAssignment', entityId:assignmentId, description:action,
@@ -501,6 +515,15 @@ test('purchasing requires paired assignment, cash, receipt and one reconciliatio
   const headerUpdate = write(path, {assignmentIds:['a1'],openAssignmentCount:1,lastAssignmentId:'a1',revision:4}, true);
   await check(commit(admin.token, assigned),403);
   await check(commit(admin.token, headerUpdate, assigned, actionLog(rid,admin,'assign',4)));
+  const secondAssignment = path + '/assignments/a2';
+  const secondHeader = write(path, {
+    assignmentIds:['a1','a2'],openAssignmentCount:2,lastAssignmentId:'a2',revision:5,
+  }, true);
+  await check(commit(admin.token, secondHeader,
+    write(secondAssignment, {consolidatorId:'c1',consolidatorName:'Consolidator One',
+      supplierId:'walkin',supplierName:'Walk-in market',assignedAt:ts,
+      status:'assigned',receiptIds:[]}),
+    actionLog(rid,admin,'assign',5)),403);
   const purchase = write(path,{status:'purchased',revision:5,purchaseProofAssignmentId:'a1'},true);
   const purchaseLog = actionLog(rid,buyer,'purchase',5);
   await check(commit(buyer.token,purchase,purchaseLog),403);
@@ -763,6 +786,15 @@ test('dry quotes require approved sellers, paired signed selection, and receipt 
   await check(fetch(db+'/'+purchaseReceipt,{headers:{Authorization:'Bearer '+buyer.token}}));
   await check(commit(buyer.token,write(path,{status:'purchased',revision:5,purchaseProofAssignmentId:'dry'},true),
     actionLog(rid,buyer,'purchase',5)));
+  const purchasedQueue = await fetch(db+':runQuery', {
+    method:'POST', headers:{'Content-Type':'application/json',Authorization:'Bearer '+buyer.token},
+    body:JSON.stringify({structuredQuery:{from:[{collectionId:'requisitions'}],
+      where:{fieldFilter:{field:{fieldPath:'status'},op:'EQUAL',value:{stringValue:'purchased'}}},
+      limit:50}}),
+  });
+  const purchasedRows = await purchasedQueue.text();
+  assert.equal(purchasedQueue.status,200,purchasedRows);
+  assert.match(purchasedRows,new RegExp(rid));
   await check(fetch(db+'/'+quote,{headers:{Authorization:'Bearer '+buyer.token}}));
   await check(fetch(db+'/'+quote),403);
 });

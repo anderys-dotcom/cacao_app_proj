@@ -42,6 +42,13 @@ class AssignmentReceipt {
 
   int get remainingQuantity => (quantity - receivedQuantity).clamp(0, quantity);
   bool get isFullyReceived => deliveryClosed || remainingQuantity == 0;
+  String get arrivalStatus => deliveryClosed && remainingQuantity > 0
+      ? 'Arrival closed short'
+      : remainingQuantity == 0
+      ? 'Arrival complete'
+      : receivedQuantity > 0
+      ? 'Partially arrived'
+      : 'Awaiting arrival';
 
   AssignmentReceipt withReceivedQuantity(int value) => AssignmentReceipt(
     id: id,

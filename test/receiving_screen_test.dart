@@ -51,6 +51,18 @@ void main() {
     unitPrice: 100,
   );
 
+  test('purchase receipt shows arrival progress independently', () {
+    expect(receipt.arrivalStatus, 'Partially arrived');
+    expect(receipt.withReceivedQuantity(0).arrivalStatus, 'Awaiting arrival');
+    expect(receipt.withReceivedQuantity(10).arrivalStatus, 'Arrival complete');
+    const closedShort = AssignmentReceipt(
+      id: 'r', receiptNo: 'OR-1', itemId: 'beans', itemName: 'Beans',
+      quantity: 10, unitPrice: 100, receivedQuantity: 3,
+      deliveryClosed: true,
+    );
+    expect(closedShort.arrivalStatus, 'Arrival closed short');
+  });
+
   for (final code in ['permission-denied', 'unavailable', 'unknown']) {
     testWidgets('discrepancies handles $code and retries the query', (
       tester,
@@ -115,6 +127,8 @@ void main() {
     expect(find.text('Cacao beans'), findsOneWidget);
     expect(find.text('REQ-TEST'), findsOneWidget);
     expect(find.text('7 g'), findsOneWidget);
+    expect(find.text('Purchase receipt: OR-1'), findsOneWidget);
+    expect(find.text('Partially arrived'), findsOneWidget);
   });
 
   testWidgets('Receiving requires a staff session', (tester) async {
@@ -170,6 +184,8 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(find.text('Purchased'), findsWidgets);
+      expect(find.text('Record arrival'), findsOneWidget);
+      expect(find.text('Purchase receipt'), findsOneWidget);
       await tester.scrollUntilVisible(find.text('Delivered wet weight'), 200);
       expect(find.text('Delivered wet weight'), findsOneWidget);
       expect(find.text('Choose a fermentation box'), findsOneWidget);

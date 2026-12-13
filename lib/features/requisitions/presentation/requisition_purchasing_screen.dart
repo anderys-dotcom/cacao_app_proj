@@ -1,5 +1,3 @@
-import 'dart:async';
-
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -19,6 +17,7 @@ import '../requisition_providers.dart';
 import 'requisition_assignment_screen.dart';
 import '../../suppliers/presentation/supplier_management_screen.dart';
 import '../../suppliers/presentation/supplier_type_chip.dart';
+import '../../receiving/presentation/receiving_screen.dart';
 
 class RequisitionPurchasingScreen extends ConsumerStatefulWidget {
   const RequisitionPurchasingScreen(this.id, {super.key});
@@ -53,18 +52,23 @@ class _PurchasingState extends ConsumerState<RequisitionPurchasingScreen> {
       return;
     }
     setState(() => busy = true);
-    final operation = ref
-        .read(requisitionsProvider)
-        .assign(header, actor, consolidator, supplier, dryLine: dryLine);
-    unawaited(
-      operation.catchError(
-        (Object error) => appMessage(
-          'Assignment could not sync. Reopen this requisition. $error',
-        ),
-      ),
-    );
-    appMessage('Assignment queued.');
-    setState(() => busy = false);
+    try {
+      final assignmentId = await ref.read(requisitionsProvider)
+          .assign(header, actor, consolidator, supplier, dryLine: dryLine);
+      if (!mounted) return;
+      ref.invalidate(assignmentsProvider(widget.id));
+      appMessage(dryLine == null
+          ? 'Consolidator assigned. Record the cash advance and purchase receipt next.'
+          : 'Consolidator assigned. Agree a seller quote, then record cash, pickup inspection, and receipt.');
+      await Navigator.push(context, MaterialPageRoute(
+        builder: (_) => RequisitionAssignmentScreen(widget.id, assignmentId),
+      ));
+      if (mounted) ref.invalidate(assignmentsProvider(widget.id));
+    } catch (error) {
+      if (mounted) appMessage('Could not assign consolidator. $error');
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
   }
 
   Future<void> markDone() async {
@@ -80,16 +84,12 @@ class _PurchasingState extends ConsumerState<RequisitionPurchasingScreen> {
         !mounted) {
       return;
     }
-    final operation = ref
-        .read(requisitionsProvider)
-        .markPurchased(header, actor);
-    unawaited(
-      operation.catchError(
-        (Object error) =>
-            appMessage('Purchasing status could not sync. $error'),
-      ),
-    );
-    appMessage('Purchasing update queued.');
+    try {
+      await ref.read(requisitionsProvider).markPurchased(header, actor);
+      if (mounted) appMessage('Purchasing marked done.');
+    } catch (error) {
+      if (mounted) appMessage('Could not mark purchasing done. $error');
+    }
   }
 
   @override
@@ -102,10 +102,11 @@ class _PurchasingState extends ConsumerState<RequisitionPurchasingScreen> {
     final requestLines = requested.value?.lines;
     final dryLines =
         requestLines?.where((line) => line.kind == 'dryBeans').toList() ?? [];
-    final dryLine = dryLines.where((line) => line.id == dryLineId).firstOrNull;
     final needsDrySelection =
         dryLines.isNotEmpty &&
         requestLines?.every((line) => line.kind == 'dryBeans') == true;
+    final dryLine = dryLines.where((line) => line.id == dryLineId).firstOrNull ??
+        (needsDrySelection && dryLines.length == 1 ? dryLines.single : null);
     final selectedDryPurchase = dryLine != null || needsDrySelection;
     final hasPurchaseProof =
         assignments.value?.any(
@@ -143,10 +144,10 @@ class _PurchasingState extends ConsumerState<RequisitionPurchasingScreen> {
                             ? 'Loading the next purchasing step…'
                             : assignments.value!.isEmpty
                             ? selectedDryPurchase
-                                  ? 'Next: choose a consolidator and an approved dried-bean seller below.'
+                                  ? 'Next: assign a consolidator below. The assignment then opens the seller quote, cash, pickup inspection, and receipt steps.'
                                   : 'Next: choose a consolidator and supplier below.'
                             : 'Next: open an assignment to issue cash and record receipts. Mark purchasing done when the purchase is recorded.',
-                      RequisitionStatus.purchased => 'Next: record physical deliveries in Receiving, then open each assignment to settle the cash.',
+                      RequisitionStatus.purchased => 'Purchase recorded. When the items physically arrive, record their arrival in Receiving so stock is updated. Then settle the cash.',
                       RequisitionStatus.reconciled =>
                         'Purchasing and cash settlement are complete.',
                       _ => 'This request is not ready for purchasing.',
@@ -178,7 +179,15 @@ class _PurchasingState extends ConsumerState<RequisitionPurchasingScreen> {
                       status: requisitionRecordStatus(header.status),
                     ),
                     AppSpacing.gap,
-                    if (header.status == RequisitionStatus.approved) ...[
+                    if (header.status == RequisitionStatus.approved &&
+                        (header.assignmentIds?.isNotEmpty == true ||
+                            assignments.value?.isNotEmpty == true))
+                      const AppCard(child: Text(
+                        'A consolidator is already assigned to this purchase request. Open the assignment below to continue.',
+                      )),
+                    if (header.status == RequisitionStatus.approved &&
+                        header.assignmentIds?.isNotEmpty != true &&
+                        assignments.value?.isEmpty == true) ...[
                       AppCard(
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -216,7 +225,10 @@ class _PurchasingState extends ConsumerState<RequisitionPurchasingScreen> {
                                       const Text(
                                         'No active consolidators. Ask an administrator to add one.',
                                       ),
-                                    if (dryLines.isNotEmpty) ...[
+                                    if (needsDrySelection && dryLines.length == 1)
+                                      Text('Dried-bean line: ${dryLines.single.itemName}'),
+                                    if (dryLines.length > 1 ||
+                                        (dryLines.isNotEmpty && !needsDrySelection)) ...[
                                       DropdownButtonFormField<String>(
                                         initialValue: dryLine?.id,
                                         isExpanded: true,
@@ -322,7 +334,7 @@ class _PurchasingState extends ConsumerState<RequisitionPurchasingScreen> {
                                       const Text('Supplier not listed? Ask an admin to add them.'),
                                     AppSpacing.gap,
                                     PrimaryButton(
-                                      'Assign consolidator',
+                                      'Assign consolidator and continue',
                                       icon: Icons.person_add_alt_outlined,
                                       onPressed:
                                           busy ||
@@ -348,7 +360,9 @@ class _PurchasingState extends ConsumerState<RequisitionPurchasingScreen> {
                                         (!selectedDryPurchase && supplierId == null) ||
                                         (needsDrySelection && dryLine == null))
                                       Text(
-                                        'Choose a consolidator${needsDrySelection && dryLine == null ? ', purchase line' : ''} and supplier.',
+                                        selectedDryPurchase
+                                            ? 'Choose a consolidator${dryLine == null ? ' and dried-bean line' : ''}.'
+                                            : 'Choose a consolidator and supplier.',
                                         style: Theme.of(context)
                                             .textTheme
                                             .bodySmall,
@@ -366,7 +380,7 @@ class _PurchasingState extends ConsumerState<RequisitionPurchasingScreen> {
                 );
               },
             ),
-            const SectionHeader('Step 2 · Cash advance and receipts'),
+            const SectionHeader('Step 2 · Seller quote, cash, and purchase receipt'),
             AppSpacing.smallGap,
             assignments.when(
               loading: () =>
@@ -385,21 +399,30 @@ class _PurchasingState extends ConsumerState<RequisitionPurchasingScreen> {
                             subtitle:
                                 '${a.isDryPurchase ? 'Dried beans' : 'Supplier: ${a.supplierName}'} · ${switch (a.status) {
                                   AssignmentStatus.assigned => a.isDryPurchase ? (a.agreedQuoteId == null ? 'Dried beans · Needs quote' : 'Dried beans · Quote agreed') : 'Needs cash advance',
-                                  AssignmentStatus.issued => 'Cash issued',
+                                  AssignmentStatus.issued => a.closedWithoutDryPurchase
+                                      ? 'Closed without purchase'
+                                      : a.receiptIds?.isNotEmpty == true
+                                      ? 'Purchase receipt recorded'
+                                      : 'Cash issued · receipt needed',
                                   AssignmentStatus.reconciled => 'Settled',
                                 }}',
                             footer: !a.isDryPurchase && partners.value?.suppliers.any((s) => s.id == a.supplierId && s.isNonRegular) == true
                                 ? SupplierTypeChip(partners.value!.suppliers.firstWhere((s) => s.id == a.supplierId), compact: true)
                                 : null,
-                            onTap: () => Navigator.push(
-                              context,
-                              MaterialPageRoute(
-                                builder: (_) => RequisitionAssignmentScreen(
-                                  widget.id,
-                                  a.id,
+                            onTap: () async {
+                              await Navigator.push(
+                                context,
+                                MaterialPageRoute(
+                                  builder: (_) => RequisitionAssignmentScreen(
+                                    widget.id,
+                                    a.id,
+                                  ),
                                 ),
-                              ),
-                            ),
+                              );
+                              if (mounted) {
+                                ref.invalidate(assignmentsProvider(widget.id));
+                              }
+                            },
                           ),
                           AppSpacing.smallGap,
                         ],
@@ -407,6 +430,20 @@ class _PurchasingState extends ConsumerState<RequisitionPurchasingScreen> {
                     ),
             ),
             AppSpacing.gap,
+            if (entry.value?.requisition.status == RequisitionStatus.purchased ||
+                entry.value?.requisition.status == RequisitionStatus.reconciled)
+              AppCard(child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  const SectionHeader('Step 4 · Record physical arrival'),
+                  const Text('A purchase receipt records what was bought. Record the quantity that actually arrives in Receiving to update stock.'),
+                  AppSpacing.smallGap,
+                  SecondaryButton('Open Receiving',
+                    icon: Icons.inventory_2_outlined,
+                    onPressed: () => Navigator.push(context,
+                      MaterialPageRoute(builder: (_) => const ReceivingScreen()))),
+                ],
+              )),
             if (entry.value?.requisition.status == RequisitionStatus.approved &&
                 actor?.role == UserRole.procurementOfficer)
               AppCard(

@@ -21,6 +21,28 @@ Future<String?> openSupplierForm(BuildContext context, SuppliersRepository repos
   return Navigator.push<String>(context, MaterialPageRoute(builder: (_) => form));
 }
 
+Future<String?> promptSupplierApprovalReason(BuildContext context, Supplier supplier) {
+  final form = GlobalKey<FormState>();
+  var reason = '';
+  return showDialog<String>(context: context, builder: (dialogContext) => AlertDialog(
+    title: Text(supplier.isApproved ? 'Revoke seller approval' : 'Approve dry-bean seller'),
+    content: Form(key: form, child: TextFormField(
+      maxLength: 500,
+      decoration: const InputDecoration(labelText: 'Reason'),
+      onChanged: (value) => reason = value.trim(),
+      validator: (value) => (value ?? '').trim().isEmpty ? 'Enter a reason.' : null,
+    )),
+    actions: [
+      TextButton(onPressed: () => Navigator.pop(dialogContext), child: const Text('Cancel')),
+      TextButton(onPressed: () {
+        if (form.currentState?.validate() == true) {
+          Navigator.pop(dialogContext, reason);
+        }
+      }, child: const Text('Save')),
+    ],
+  ));
+}
+
 class SupplierManagementScreen extends ConsumerStatefulWidget {
   const SupplierManagementScreen(this.repository, {super.key});
   final SuppliersRepository repository;
@@ -99,18 +121,11 @@ class _SupplierManagementState extends ConsumerState<SupplierManagementScreen> {
   }
 
   Future<void> _approval(Supplier supplier) async {
-    final reason = TextEditingController();
-    final accepted = await showDialog<bool>(context: context, builder: (context) => AlertDialog(
-      title: Text(supplier.isApproved ? 'Revoke seller approval' : 'Approve dry-bean seller'),
-      content: TextField(controller: reason, maxLength: 500, decoration: const InputDecoration(labelText: 'Reason')),
-      actions: [TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Cancel')),
-        TextButton(onPressed: () => Navigator.pop(context, true), child: const Text('Save'))]));
-    final value = reason.text;
-    reason.dispose();
-    if (accepted != true || !mounted) return;
+    final reason = await promptSupplierApprovalReason(context, supplier);
+    if (reason == null || !mounted) return;
     try {
       await widget.repository.setSellerApproval(supplier: supplier,
-        approved: !supplier.isApproved, note: value, actorId: ref.read(staffProvider).value!.uid);
+        approved: !supplier.isApproved, note: reason, actorId: ref.read(staffProvider).value!.uid);
     } catch (_) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -130,7 +145,6 @@ class SupplierEditForm extends ConsumerStatefulWidget {
 
 class _SupplierEditFormState extends ConsumerState<SupplierEditForm> {
   late final name = TextEditingController(text: widget.supplier?.name ?? '');
-  late final phone = TextEditingController(text: widget.supplier?.displayContact ?? '');
   late final address = TextEditingController(text: widget.supplier?.address ?? '');
   late final notes = TextEditingController(text: widget.supplier?.notes ?? '');
   late String type = widget.supplier?.supplierType ?? 'non_regular';
@@ -140,7 +154,7 @@ class _SupplierEditFormState extends ConsumerState<SupplierEditForm> {
 
   @override
   void dispose() {
-    name.dispose(); phone.dispose(); address.dispose(); notes.dispose();
+    name.dispose(); address.dispose(); notes.dispose();
     super.dispose();
   }
 
@@ -159,23 +173,25 @@ class _SupplierEditFormState extends ConsumerState<SupplierEditForm> {
     try {
       final id = await widget.repository.saveSupplier(id: widget.supplier?.id,
         name: name.text, supplierType: type, isActive: active, actorId: actor!.uid,
-        contactNumber: phone.text, address: address.text, notes: notes.text);
+        address: address.text, notes: notes.text);
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Supplier saved.')));
       Navigator.pop(context, id);
     } on DuplicateSupplierException catch (error) {
       if (mounted) setState(() { saving = false; duplicate = error.name; });
-    } catch (_) {
+    } catch (error) {
       if (!mounted) return;
       setState(() => saving = false);
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Could not save supplier. Check your connection and try again.')));
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+        content: Text('Could not save supplier. $error'),
+      ));
     }
   }
 
   @override
   Widget build(BuildContext context) {
     final authorized = ref.watch(staffProvider).value?.role == UserRole.admin;
-    final error = validateSupplierName(name.text) ?? validateSupplierPhone(phone.text) ??
+    final error = validateSupplierName(name.text) ??
       (notes.text.length > 300 ? 'Keep notes under 300 characters.' : null) ??
       (duplicate == null ? null : 'A supplier named $duplicate already exists.');
     return Scaffold(
@@ -196,10 +212,7 @@ class _SupplierEditFormState extends ConsumerState<SupplierEditForm> {
           ])),
           const SizedBox(height: 12),
           AppCard(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            const SectionHeader('Contact and area'),
-            TextField(controller: phone, keyboardType: TextInputType.phone,
-              decoration: InputDecoration(labelText: 'Contact number', errorText: validateSupplierPhone(phone.text)),
-              onChanged: (_) => setState(() {})),
+            const SectionHeader('Area and notes'),
             TextField(controller: address, maxLength: 250, decoration: const InputDecoration(labelText: 'Address / area')),
             TextField(controller: notes, maxLength: 300,
               decoration: const InputDecoration(labelText: 'Notes'), onChanged: (_) => setState(() {})),

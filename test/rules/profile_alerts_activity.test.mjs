@@ -236,6 +236,28 @@ test('creating a staff profile requires an admin and its matching username reser
   }
 });
 
+test('admin can rename own username and staff can save profile changes', async () => {
+  const first = 'admin_first_' + suffix;
+  const second = 'admin_second_' + suffix;
+  const adminProfile = 'users/' + admin.uid;
+  const adminEmail = 'admin-' + suffix + '@example.test';
+  await check(commit(admin.token,
+    write(adminProfile, {name:'Administrator', username:first, role:'admin', isActive:true}, true),
+    write('usernames/' + first, {uid:admin.uid, email:adminEmail})));
+  await check(commit(admin.token,
+    write(adminProfile, {name:'Administrator', username:second, role:'admin', isActive:true}, true),
+    write('usernames/' + second, {uid:admin.uid, email:adminEmail}),
+    {delete:root + 'usernames/' + first}));
+
+  const log = 'activityLogs/profile-' + suffix;
+  await check(commit(alice.token,
+    write('users/' + alice.uid, {name:'Alice Profile', coOpName:'Cacao Co-op',
+      phone:'09171234567', notificationPreferences:{requisitions:true,
+        lowStock:true, fermentation:true, quality:true}}, true),
+    write(log, {userId:alice.uid, action:'update', entityType:'user',
+      entityId:alice.uid, description:'Updated profile details.', createdAt:ts})));
+});
+
 
 test('delivery discrepancy collection-group query permits active staff only and preserves write validation', async () => {
   const manager = await account('discrepancy-manager', 'manager');

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:cacao_app_prototype/features/auth/presentation/pin_entry_screen.dart';
@@ -5,6 +7,25 @@ import 'package:cacao_app_prototype/features/auth/presentation/pin_controls.dart
 import 'package:cacao_app_prototype/features/auth/presentation/pin_setup_screen.dart';
 
 void main() {
+  testWidgets('PIN setup shows saving state and a retry message on timeout', (tester) async {
+    final pending = Completer<void>();
+    await tester.pumpWidget(MaterialApp(
+      home: PinSetupScreen(onSetup: (_) => pending.future),
+    ));
+    for (var attempt = 0; attempt < 2; attempt++) {
+      for (final digit in ['0', '1', '2', '3']) {
+        await tester.tap(find.text(digit));
+      }
+      await tester.pump();
+    }
+    expect(find.text('Saving PIN…'), findsOneWidget);
+    expect(find.byType(CircularProgressIndicator), findsOneWidget);
+    pending.completeError(TimeoutException('storage delayed'));
+    await tester.pumpAndSettle();
+    expect(find.text('Saving took too long. Please try again.'), findsOneWidget);
+    expect(find.text('Create a PIN'), findsOneWidget);
+  });
+
   testWidgets('PIN screens scroll on a short phone', (tester) async {
     tester.view.physicalSize = const Size(360, 500);
     tester.view.devicePixelRatio = 1;

@@ -74,6 +74,7 @@ class LockService extends ChangeNotifier {
   static const _restartChannel = MethodChannel('cacao_app/restart');
   static const cacheResetKey = 'staff_cache_reset_pending';
   static const startupTimeout = Duration(seconds: 10);
+  static const pinSetupTimeout = Duration(seconds: 60);
   int get secondsNow => clock().toUtc().millisecondsSinceEpoch ~/ 1000;
 
   Future<PinRecord> _clockChecked(PinRecord current) async {
@@ -82,10 +83,11 @@ class LockService extends ChangeNotifier {
     );
     final boot = data?['bootCount'] as int?;
     final elapsed = data?['elapsedSeconds'] as int?;
-    if (boot == null || elapsed == null || boot < 0) {
+    if (elapsed == null || elapsed < 0) {
       throw StateError('Device clock unavailable');
     }
-    if (current.bootCount == boot && current.elapsedSeconds != null) {
+    if (boot != null && boot >= 0 &&
+        current.bootCount == boot && current.elapsedSeconds != null) {
       final passed = elapsed - current.elapsedSeconds!;
       if (passed < 0 || secondsNow + 300 < current.highestTime + passed) {
         throw const FormatException('Clock moved backwards');
@@ -95,7 +97,7 @@ class LockService extends ChangeNotifier {
       highestTime: secondsNow > current.highestTime
           ? secondsNow
           : current.highestTime,
-      bootCount: boot,
+      bootCount: boot == null || boot < 0 ? -1 : boot,
       elapsedSeconds: elapsed,
     );
   }
@@ -351,12 +353,12 @@ class LockService extends ChangeNotifier {
       throw StateError('Sign in first');
     }
     final created = await pins
-        .create(user.uid, pin, pendingAuthTime!)
-        .timeout(startupTimeout);
+        .createVerifier(user.uid, pin, pendingAuthTime!)
+        .timeout(pinSetupTimeout);
     if (revision != _revision || auth.currentUser?.uid != user.uid) return;
     final checked = await _clockChecked(created).timeout(startupTimeout);
     if (revision != _revision || auth.currentUser?.uid != user.uid) return;
-    await pins.save(checked).timeout(startupTimeout);
+    await pins.save(checked).timeout(pinSetupTimeout);
     if (revision != _revision || auth.currentUser?.uid != user.uid) return;
     record = checked;
     pendingAuthTime = null;

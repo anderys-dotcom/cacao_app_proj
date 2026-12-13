@@ -1,5 +1,3 @@
-import 'dart:async';
-
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
@@ -77,13 +75,13 @@ class ReceivingScreen extends ConsumerWidget {
                   padding: recordPagePadding,
                   children: [
                     const Text(
-                      'Choose a purchased item when it physically arrives. Accepted quantities will update stock.',
+                      'Purchase receipts show what was bought. When an item physically arrives, open it here and enter the accepted quantity. Saving the arrival updates stock.',
                     ),
                     const SizedBox(height: 24),
                     if (lines.isEmpty)
                       const EmptyState(
-                        message: 'No deliveries expected',
-                        detail: 'New purchases will appear here when delivery is due.',
+                        message: 'No purchased items awaiting arrival',
+                        detail: 'Record a purchase receipt and mark purchasing done to see it here.',
                       ),
                     for (final entry in lines) ...[
                       RecordCard(
@@ -97,8 +95,8 @@ class ReceivingScreen extends ConsumerWidget {
                           labelOverride: entry.receipt.remainingQuantity <= 0
                               ? 'Complete'
                               : entry.receipt.receivedQuantity > 0
-                              ? 'Partially delivered'
-                              : 'Awaiting delivery',
+                              ? 'Partially arrived'
+                              : 'Awaiting arrival',
                         ),
                         trailing: const Icon(
                           Icons.chevron_right,
@@ -126,9 +124,11 @@ class ReceivingScreen extends ConsumerWidget {
                         body: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
+                            Text('Purchase receipt: ${entry.receipt.receiptNo}'),
+                            const SizedBox(height: 8),
                             RecordProgress(
                               label:
-                                  '${quantityLabel(entry.receipt.receivedQuantity, entry.receipt.pricingUnit)} of ${quantityLabel(entry.receipt.quantity, entry.receipt.pricingUnit)} delivered',
+                                  '${quantityLabel(entry.receipt.receivedQuantity, entry.receipt.pricingUnit)} of ${quantityLabel(entry.receipt.quantity, entry.receipt.pricingUnit)} arrived',
                               value: entry.receipt.quantity <= 0
                                   ? 0
                                   : entry.receipt.receivedQuantity /
@@ -150,7 +150,7 @@ class ReceivingScreen extends ConsumerWidget {
                                   ),
                                 ),
                                 _MiniStat(
-                                  'Delivered',
+                                  'Arrived',
                                   quantityLabel(
                                     entry.receipt.receivedQuantity,
                                     entry.receipt.pricingUnit,
@@ -271,58 +271,49 @@ class _ReceivingDetailState extends ConsumerState<ReceivingDetailScreen> {
       return;
     }
     if (!mounted) return;
-    final operation = repo.recordReceiving(
-      header: entry.header,
-      assignment: entry.assignment,
-      receipt: entry.receipt,
-      receivingId: _receivingId ??= repo.newReceivingId(),
-      quantity: amount,
-      note: _note.text,
-      actor: actor,
-      fermentationBatchId: _batchId,
-      boxNumber: entry.receipt.isWetBeans ? _box.text : null,
-      durationHours: entry.receipt.isWetBeans ? _days * 24 : null,
-      batchCode: code,
-      storageLocation: isDry ? _rack.text : null,
-    );
     setState(() => _queuedQuantity += amount);
-    appMessage('Delivery queued.');
-    unawaited(
-      operation
-          .then((batchId) async {
-            if (batchId != null) {
-              try {
-                final batch = await inventory.getFermentationBatch(batchId);
-                if (batch == null) throw StateError('Batch could not be read.');
-                await notifications.schedule(
-                  batchId,
-                  fermentationBoxLabel(batch.boxNumber),
-                  batch.endsAt.toDate(),
-                  userId: actor.uid,
-                );
-              } catch (error) {
-                appMessage(
-                  'Delivery saved, but the fermentation reminder could not be scheduled: $error',
-                );
-              }
-            }
-            if (mounted) {
-              _quantity.clear();
-              _note.clear();
-              ref.invalidate(receivingQueueProvider);
-              Navigator.of(context).pop();
-            }
-          })
-          .catchError((Object error) {
-            if (mounted) {
-              setState(() {
-                _submitting = false;
-                _queuedQuantity -= amount;
-              });
-            }
-            appMessage('Delivery could not sync. $error');
-          }),
-    );
+    try {
+      final batchId = await repo.recordReceiving(
+        header: entry.header,
+        assignment: entry.assignment,
+        receipt: entry.receipt,
+        receivingId: _receivingId ??= repo.newReceivingId(),
+        quantity: amount,
+        note: _note.text,
+        actor: actor,
+        fermentationBatchId: _batchId,
+        boxNumber: entry.receipt.isWetBeans ? _box.text : null,
+        durationHours: entry.receipt.isWetBeans ? _days * 24 : null,
+        batchCode: code,
+        storageLocation: isDry ? _rack.text : null,
+      );
+      if (batchId != null) {
+        try {
+          final batch = await inventory.getFermentationBatch(batchId);
+          if (batch == null) throw StateError('Batch could not be read.');
+          await notifications.schedule(
+            batchId,
+            fermentationBoxLabel(batch.boxNumber),
+            batch.endsAt.toDate(),
+            userId: actor.uid,
+          );
+        } catch (error) {
+          appMessage('Arrival saved, but the fermentation reminder could not be scheduled: $error');
+        }
+      }
+      if (!mounted) return;
+      ref.invalidate(receivingQueueProvider);
+      appMessage('Arrival recorded. Stock has been updated.');
+      Navigator.of(context).pop();
+    } catch (error) {
+      if (mounted) {
+        setState(() {
+          _submitting = false;
+          _queuedQuantity -= amount;
+        });
+      }
+      appMessage('Could not record arrival. $error');
+    }
   }
 
   Future<void> _closeShortDelivery() async {
@@ -391,7 +382,7 @@ class _ReceivingDetailState extends ConsumerState<ReceivingDetailScreen> {
                   ? 'Choose a fermentation box.'
                   : null,
               child: PrimaryButton(
-                'Receive delivery',
+                'Record arrival',
                 icon: Icons.inventory_2_outlined,
                 onPressed: !amountEntered || boxMissing
                     ? null
@@ -404,7 +395,7 @@ class _ReceivingDetailState extends ConsumerState<ReceivingDetailScreen> {
         children: [
           NextStepBanner(
             remaining > 0
-                ? 'Next: record the delivery details below.'
+                ? 'Next: enter the quantity that physically arrived below. Saving it updates stock.'
                 : 'All purchased quantity has been delivered.',
           ),
           AppSpacing.gap,
@@ -427,7 +418,7 @@ class _ReceivingDetailState extends ConsumerState<ReceivingDetailScreen> {
                     SupplierTypeChip(ref.watch(partnersProvider).value!.suppliers.firstWhere((s) => s.id == entry.assignment.supplierId), compact: true),
                 ],
                 KeyValueRow('Requisition', entry.header.requisitionNo),
-                KeyValueRow('Receipt', receipt.receiptNo),
+                KeyValueRow('Purchase receipt', receipt.receiptNo),
                 RecordProgress(
                   label: 'Delivery progress',
                   value: receipt.quantity <= 0
@@ -443,7 +434,7 @@ class _ReceivingDetailState extends ConsumerState<ReceivingDetailScreen> {
                       quantityLabel(receipt.quantity, receipt.pricingUnit),
                     ),
                     _MiniStat(
-                      'Delivered',
+                      'Arrived',
                       quantityLabel(
                         receipt.receivedQuantity + _queuedQuantity,
                         receipt.pricingUnit,

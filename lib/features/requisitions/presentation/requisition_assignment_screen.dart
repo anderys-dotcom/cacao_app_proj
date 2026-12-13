@@ -58,6 +58,7 @@ class _AssignmentState extends ConsumerState<RequisitionAssignmentScreen> {
   String? reconciledByCashierId;
   final entries = <_ReceiptEntry>[_ReceiptEntry()];
   bool receiptPrefilled = false;
+  bool editReceiptDetails = false;
   bool busy = false;
 
   @override
@@ -120,6 +121,7 @@ class _AssignmentState extends ConsumerState<RequisitionAssignmentScreen> {
     }
     if (entries.isEmpty) entries.add(_ReceiptEntry());
     receiptPrefilled = true;
+    editReceiptDetails = false;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       for (final entry in oldEntries) {
         entry.dispose();
@@ -238,6 +240,7 @@ class _AssignmentState extends ConsumerState<RequisitionAssignmentScreen> {
         ..clear()
         ..add(_ReceiptEntry());
       receiptPrefilled = true;
+      editReceiptDetails = true;
       WidgetsBinding.instance.addPostFrameCallback((_) {
         for (final entry in oldEntries) {
           entry.dispose();
@@ -245,7 +248,7 @@ class _AssignmentState extends ConsumerState<RequisitionAssignmentScreen> {
       });
     });
     ref.invalidate(receiptsProvider(key));
-    appMessage('Receipt saved.');
+    appMessage('Purchase receipt saved. Mark purchasing done, then record the physical arrival in Receiving.');
     setState(() => busy = false);
   }
 
@@ -425,7 +428,8 @@ class _AssignmentState extends ConsumerState<RequisitionAssignmentScreen> {
                       style: Theme.of(context).textTheme.titleLarge,
                     ),
                     if (!a.isDryPurchase) Row(children: [
-                      Text('Supplier: ${a.supplierName}'),
+                      Flexible(child: Text('Supplier: ${a.supplierName}',
+                        overflow: TextOverflow.ellipsis)),
                       if (supplier?.isNonRegular == true) ...[
                         const SizedBox(width: 8),
                         SupplierTypeChip(supplier!, compact: true),
@@ -643,7 +647,7 @@ class _AssignmentState extends ConsumerState<RequisitionAssignmentScreen> {
                       style: Theme.of(context).textTheme.titleMedium,
                     ),
                     const Text(
-                      'Record physical deliveries in Receiving from Home.',
+                      'A purchase receipt records what was bought. Physical arrival is recorded separately in Receiving and updates stock.',
                     ),
                     AppSpacing.smallGap,
                     receipts.when(
@@ -668,7 +672,7 @@ class _AssignmentState extends ConsumerState<RequisitionAssignmentScreen> {
                             AppListRow(
                               title: line.itemName,
                               subtitle:
-                                  '${line.receiptNo} · ${quantityLabel(line.quantity, line.pricingUnit)} × ${priceLabel(line.unitPrice, line.pricingUnit)} = ${amountPesos(receiptAmount(line))}\nDelivered: ${quantityLabel(line.receivedQuantity, line.pricingUnit)} of ${quantityLabel(line.quantity, line.pricingUnit)}',
+                                  'Receipt ${line.receiptNo} · ${quantityLabel(line.quantity, line.pricingUnit)} × ${priceLabel(line.unitPrice, line.pricingUnit)} = ${amountPesos(receiptAmount(line))}\n${line.arrivalStatus}: ${quantityLabel(line.receivedQuantity, line.pricingUnit)} of ${quantityLabel(line.quantity, line.pricingUnit)}',
                             ),
                             _ReceiptHistory(
                               requisitionId: widget.id,
@@ -869,6 +873,17 @@ class _AssignmentState extends ConsumerState<RequisitionAssignmentScreen> {
                               }
                             });
                           }
+                          final quickReceipt = requested?.lines.length == 1 &&
+                              receiptPrefilled &&
+                              !editReceiptDetails &&
+                              entries.length == 1 &&
+                              entries.first.itemId != null &&
+                              (entries.first.itemId == wetBeansItemId ||
+                                  data.items.any((item) => item.id == entries.first.itemId)) &&
+                              (entries.first.itemId == wetBeansItemId
+                                  ? wetWeight != null
+                                  : entries.first.quantity.text.isNotEmpty) &&
+                              parseCentavos(entries.first.price.text) != null;
                           return Form(
                             key: receiptForm,
                             child: Column(
@@ -876,7 +891,7 @@ class _AssignmentState extends ConsumerState<RequisitionAssignmentScreen> {
                               children: [
                                 if (data.cached)
                                   const Text('Showing cached inventory.'),
-                                if (requested != null)
+                                if (requested != null && !quickReceipt)
                                   TextButton.icon(
                                     onPressed: () => setState(
                                       () => fillReceiptFromRequest(
@@ -896,7 +911,19 @@ class _AssignmentState extends ConsumerState<RequisitionAssignmentScreen> {
                                       ? 'Enter the receipt number.'
                                       : null,
                                 ),
-                                for (var i = 0; i < entries.length; i++) ...[
+                                if (quickReceipt) ...[
+                                  AppSpacing.gap,
+                                  Text('Item: ${entries.first.itemId == wetBeansItemId ? wetBeansName : data.items.where((item) => item.id == entries.first.itemId).firstOrNull?.name ?? 'Unknown item'}'),
+                                  Text('Quantity: ${entries.first.itemId == wetBeansItemId ? '${formatKg(wetWeight!)} kg' : entries.first.quantity.text}'),
+                                  Text('Price: ₱${entries.first.price.text} ${entries.first.itemId == wetBeansItemId || data.items.where((item) => item.id == entries.first.itemId).firstOrNull?.unit == InventoryUnit.g ? 'per kg' : 'per piece'}'),
+                                  const Text('Confirm the actual quantity and price match the purchase.'),
+                                  TextButton.icon(
+                                    onPressed: () => setState(() => editReceiptDetails = true),
+                                    icon: const Icon(Icons.edit_outlined),
+                                    label: const Text('Change item, quantity, or price'),
+                                  ),
+                                ],
+                                if (!quickReceipt) for (var i = 0; i < entries.length; i++) ...[
                                   AppSpacing.gap,
                                   DropdownButtonFormField<String>(
                                     key: ValueKey(entries[i]),
@@ -1080,7 +1107,7 @@ class _AssignmentState extends ConsumerState<RequisitionAssignmentScreen> {
                                     return quantity == null || quantity <= 0 || price == null ? sum : sum + pricedAmount(quantity, price, weight ? 'kg' : 'pcs');
                                   }))}',
                                 ),
-                                TextButton.icon(
+                                if (!quickReceipt) TextButton.icon(
                                   onPressed:
                                       entries.length >= maxReceiptLinesPerSave
                                       ? null
@@ -1092,7 +1119,7 @@ class _AssignmentState extends ConsumerState<RequisitionAssignmentScreen> {
                                 ),
                                 ElevatedButton(
                                   onPressed:
-                                      entries.any(
+                                      busy || entries.any(
                                             (entry) =>
                                                 entry.itemId == wetBeansItemId,
                                           ) &&
@@ -1103,7 +1130,7 @@ class _AssignmentState extends ConsumerState<RequisitionAssignmentScreen> {
                                           data.items,
                                           wetWeight,
                                         ),
-                                  child: const Text('Record receipt'),
+                                  child: const Text('Save purchase receipt'),
                                 ),
                               ],
                             ),

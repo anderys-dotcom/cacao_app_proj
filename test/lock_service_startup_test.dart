@@ -74,11 +74,45 @@ class _Pins extends PinService {
   Future<void> save(PinRecord record) async => saved = record;
 
   @override
+  Future<PinRecord> createVerifier(String uid, String pin, int authTime) async =>
+      PinRecord(uid: uid, salt: '', hash: '', length: pin.length,
+        authTime: authTime, highestTime: authTime);
+
+  @override
   Future<void> clear() async => cleared = true;
 }
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+
+  testWidgets('PIN setup saves only after the clock check succeeds and accepts missing boot count', (tester) async {
+    final auth = _Auth()..user = _User();
+    final pins = _Pins();
+    const channel = MethodChannel('cacao_app/clock');
+    final messenger = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    var clockAvailable = false;
+    messenger.setMockMethodCallHandler(channel, (_) async => {
+      'bootCount': -1,
+      'elapsedSeconds': clockAvailable ? 5 : -1,
+    });
+    final service = LockService(auth, pins,
+      clock: () => DateTime.fromMillisecondsSinceEpoch(1000 * 1000));
+    addTearDown(() async {
+      service.dispose();
+      messenger.setMockMethodCallHandler(channel, null);
+      await auth.events.close();
+    });
+    final signingIn = service.signIn('staff@example.test', 'password');
+    auth.credential.complete(_Credential(auth.user!));
+    await signingIn;
+    expect(service.state, LockState.needsPinSetup);
+    await expectLater(service.setup('1234'), throwsStateError);
+    expect(pins.saved, isNull);
+    clockAvailable = true;
+    await service.setup('1234');
+    expect(pins.saved?.uid, 'staff-a');
+    expect(service.state, LockState.unlocked);
+  });
 
   for (final existingPin in [true, false]) {
     testWidgets(

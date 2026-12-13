@@ -11,6 +11,7 @@ class RequisitionReview {
     required this.scanIds,
     required this.remarks,
     required this.decidedAt,
+    this.recordedOnBehalfOfManager = false,
   });
 
   final String id;
@@ -20,6 +21,7 @@ class RequisitionReview {
   final List<String> scanIds;
   final String remarks;
   final Timestamp decidedAt;
+  final bool recordedOnBehalfOfManager;
 
   factory RequisitionReview.fromFirestore(
     DocumentSnapshot<Map<String, dynamic>> snapshot, [
@@ -34,6 +36,8 @@ class RequisitionReview {
       scanIds: List<String>.from(data['scanIds'] as List),
       remarks: data['remarks'] as String,
       decidedAt: data['decidedAt'] as Timestamp,
+      recordedOnBehalfOfManager:
+          data['recordedOnBehalfOfManager'] as bool? ?? false,
     );
   }
 
@@ -44,5 +48,6 @@ class RequisitionReview {
     'scanIds': scanIds,
     'remarks': remarks,
     'decidedAt': decidedAt,
+    if (recordedOnBehalfOfManager) 'recordedOnBehalfOfManager': true,
   };
 }

@@ -166,7 +166,11 @@ class _ProfileViewState extends ConsumerState<ProfileView> {
   }
 
   Future<void> _saveProfile(AppUser user) async {
-    if (_saving || !_formKey.currentState!.validate()) return;
+    if (_saving) return;
+    if (!_formKey.currentState!.validate()) {
+      setState(() => _errorText = 'Check the highlighted profile fields.');
+      return;
+    }
     setState(() {
       _saving = true;
       _errorText = null;
@@ -192,6 +196,7 @@ class _ProfileViewState extends ConsumerState<ProfileView> {
     } catch (error) {
       if (!mounted) return;
       setState(() => _errorText = 'Could not save profile: $error');
+      appMessage('Could not save profile. Check the error beside Save Changes.');
     } finally {
       if (mounted) setState(() => _saving = false);
     }
