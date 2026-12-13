@@ -1316,6 +1316,35 @@ class RequisitionsRepository {
   Future<List<ReceivingQueueEntry>> loadReceivingQueue() async {
     final result = <ReceivingQueueEntry>[];
     final inventory = InventoryRepository(_firestore);
+    Future<List<ReceivingQueueEntry>> entriesForHeader(
+      QueryDocumentSnapshot<Requisition> headerDoc,
+    ) async {
+      final entries = <ReceivingQueueEntry>[];
+      final header = headerDoc.data();
+      for (final assignment in await loadAssignments(header)) {
+        if (assignment.status != AssignmentStatus.issued &&
+            assignment.status != AssignmentStatus.reconciled) {
+          continue;
+        }
+        for (final receipt in await loadReceipts(header.id, assignment)) {
+          if (receipt.isFullyReceived ||
+              await inventory.getStockMovement(
+                    'purchase_${assignment.id}_${receipt.id}',
+                  ) !=
+                  null) {
+            continue;
+          }
+          entries.add((
+            header: header,
+            assignment: assignment,
+            receipt: receipt,
+            pending: headerDoc.metadata.hasPendingWrites,
+          ));
+        }
+      }
+      return entries;
+    }
+
     for (final status in [
       RequisitionStatus.purchased,
       RequisitionStatus.reconciled,
@@ -1327,28 +1356,15 @@ class RequisitionsRepository {
             .limit(50);
         if (cursor != null) query = query.startAfterDocument(cursor);
         final page = await query.get(const GetOptions(source: Source.server));
-        for (final headerDoc in page.docs) {
-          final header = headerDoc.data();
-          for (final assignment in await loadAssignments(header)) {
-            if (assignment.status != AssignmentStatus.issued &&
-                assignment.status != AssignmentStatus.reconciled) {
-              continue;
-            }
-            for (final receipt in await loadReceipts(header.id, assignment)) {
-              if (receipt.isFullyReceived ||
-                  await inventory.getStockMovement(
-                        'purchase_${assignment.id}_${receipt.id}',
-                      ) !=
-                      null) {
-                continue;
-              }
-              result.add((
-                header: header,
-                assignment: assignment,
-                receipt: receipt,
-                pending: headerDoc.metadata.hasPendingWrites,
-              ));
-            }
+        for (var offset = 0; offset < page.docs.length; offset += 4) {
+          final end = offset + 4 < page.docs.length
+              ? offset + 4
+              : page.docs.length;
+          final groups = await Future.wait(
+            page.docs.sublist(offset, end).map(entriesForHeader),
+          );
+          for (final entries in groups) {
+            result.addAll(entries);
           }
         }
         if (page.docs.length < 50) break;
