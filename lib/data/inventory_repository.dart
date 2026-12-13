@@ -496,32 +496,56 @@ class InventoryRepository {
   }) async {
     if (item.quantityOnHand <= 0) return const [];
     final suppliers = <String, String>{};
-    for (final movement in movements.where(
-      (m) => m.type == StockMovementType.stockIn,
-    )) {
-      try {
+    final lookups = <String, Future<String?>>{};
+    final stockIns = movements
+        .where((m) => m.type == StockMovementType.stockIn)
+        .toList();
+    Future<String?> supplierFor(StockMovement movement) {
+      Future<String?> lookup() async {
         if (movement.dryingRunId != null) {
-          suppliers[movement.id] =
-              (await getDryingRun(movement.dryingRunId!))?.supplier ??
-              'Supplier unavailable';
-        } else if (movement.fermentationBatchId != null) {
-          suppliers[movement.id] =
-              (await getFermentationBatch(movement.fermentationBatchId!))
-                  ?.supplier ??
-              'Supplier unavailable';
-        } else if (movement.receiptPath != null) {
+          return (await getDryingRun(movement.dryingRunId!))?.supplier;
+        }
+        if (movement.fermentationBatchId != null) {
+          return (await getFermentationBatch(movement.fermentationBatchId!))
+              ?.supplier;
+        }
+        if (movement.receiptPath != null) {
           final parts = movement.receiptPath!.split('/');
           if (parts.length >= 4) {
             final assignment = await _firestore
                 .doc(parts.take(4).join('/'))
                 .get();
-            suppliers[movement.id] =
-                assignment.data()?['supplierName'] as String? ??
-                'Supplier unavailable';
+            return assignment.data()?['supplierName'] as String?;
           }
         }
-      } catch (error) {
-        debugPrint('Inventory lot supplier lookup failed: $error');
+        return null;
+      }
+
+      final key = movement.dryingRunId != null
+          ? 'dry:${movement.dryingRunId}'
+          : movement.fermentationBatchId != null
+          ? 'fermentation:${movement.fermentationBatchId}'
+          : 'receipt:${movement.receiptPath}';
+      return lookups.putIfAbsent(key, lookup);
+    }
+
+    for (var offset = 0; offset < stockIns.length; offset += 8) {
+      final end = offset + 8 < stockIns.length ? offset + 8 : stockIns.length;
+      final group = stockIns.sublist(offset, end);
+      final values = await Future.wait(
+        group.map((movement) async {
+          try {
+            return await supplierFor(movement);
+          } catch (error) {
+            debugPrint('Inventory lot supplier lookup failed: $error');
+            return null;
+          }
+        }),
+      );
+      for (var index = 0; index < group.length; index++) {
+        if (values[index] != null) {
+          suppliers[group[index].id] = values[index]!;
+        }
       }
     }
     return allocateFifoLots(

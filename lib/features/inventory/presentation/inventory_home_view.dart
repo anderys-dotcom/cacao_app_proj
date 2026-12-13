@@ -52,6 +52,7 @@ class _InventoryHomeViewState extends ConsumerState<InventoryHomeView>
   Stream<List<InventoryItem>>? _catalogStream;
   Stream<List<FermentationBatch>>? _batchStream;
   Stream<List<DryingRun>>? _dryingStream;
+  Stream<List<StockMovement>>? _historyStream;
 
   @override
   void didUpdateWidget(InventoryHomeView oldWidget) {
@@ -61,6 +62,10 @@ class _InventoryHomeViewState extends ConsumerState<InventoryHomeView>
     if (widget.drying != oldWidget.drying ||
         widget.catalog != oldWidget.catalog) {
       _dryingStream = null;
+    }
+    if (widget.movements != oldWidget.movements ||
+        widget.catalog != oldWidget.catalog) {
+      _historyStream = null;
     }
   }
 
@@ -279,28 +284,30 @@ class _InventoryHomeViewState extends ConsumerState<InventoryHomeView>
     final inventoryAlerts = alerts.where(_inventoryAlert).toList();
     final openAlerts = inventoryAlerts.where((a) => !a.isRead).length;
     return StreamBuilder<List<InventoryItem>>(
-      stream: _catalogStream ??= widget.catalog ?? inventoryFor(context).watchCatalog(),
+      stream: _catalogStream ??=
+          widget.catalog ?? inventoryFor(context).watchCatalog(),
       builder: (context, stock) => StreamBuilder<List<FermentationBatch>>(
-        stream: _batchStream ??= widget.batches ?? inventoryFor(context).watchActiveBatches(),
+        stream: _batchStream ??=
+            widget.batches ?? inventoryFor(context).watchActiveBatches(),
         builder: (context, batchSnapshot) => StreamBuilder<List<DryingRun>>(
-          stream: _dryingStream ??= (widget.drying ??
-                  (widget.catalog == null
-                      ? inventoryFor(context).watchDryingRuns()
-                      : Stream.value(const <DryingRun>[])))
-              .map((runs) {
-                final staffId = ref.read(staffProvider).value?.uid;
-                if (staffId != null) {
-                  Future.microtask(() {
-                    if (mounted) {
-                      return ref.read(alertsRepositoryProvider).syncDueDryingAlerts(
-                        userId: staffId,
-                        runs: runs,
-                      );
+          stream: _dryingStream ??=
+              (widget.drying ??
+                      (widget.catalog == null
+                          ? inventoryFor(context).watchDryingRuns()
+                          : Stream.value(const <DryingRun>[])))
+                  .map((runs) {
+                    final staffId = ref.read(staffProvider).value?.uid;
+                    if (staffId != null) {
+                      Future.microtask(() {
+                        if (mounted) {
+                          return ref
+                              .read(alertsRepositoryProvider)
+                              .syncDueDryingAlerts(userId: staffId, runs: runs);
+                        }
+                      });
                     }
-                  });
-                }
-                return runs;
-              }),
+                    return runs;
+                  }),
           builder: (context, dryingSnapshot) {
             final items = stock.data ?? const <InventoryItem>[];
             final batches = batchSnapshot.data ?? const <FermentationBatch>[];
@@ -1457,7 +1464,7 @@ class _InventoryHomeViewState extends ConsumerState<InventoryHomeView>
   Widget _history(
     List<InventoryItem> items,
   ) => StreamBuilder<List<StockMovement>>(
-    stream:
+    stream: _historyStream ??=
         widget.movements ??
         (widget.catalog == null
             ? inventoryFor(context).watchStockMovements(limit: historyLimit)
@@ -1593,7 +1600,10 @@ class _InventoryHomeViewState extends ConsumerState<InventoryHomeView>
             ),
           if (movements.length >= historyLimit)
             TextButton(
-              onPressed: () => setState(() => historyLimit += 20),
+              onPressed: () => setState(() {
+                historyLimit += 20;
+                _historyStream = null;
+              }),
               child: const Text('Load more'),
             ),
         ],
