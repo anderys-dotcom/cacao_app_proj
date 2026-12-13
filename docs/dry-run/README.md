@@ -6,7 +6,7 @@ The [approved reset record](reset-review.md) lists the original deleted paths. A
 
 The 33 checks cover startup, Auth and PIN, profile and administration, dashboard and activity, alerts, requisitions, approval, purchasing and receiving, inventory and production, reports and scanner, supplier quality, forecasting, offline behavior, and Firestore access rules. Each file lists its code location, data, actions, expected state, failure signs, and cleanup. [Seed data](data/README.md) uses existing test staff UIDs and fictional operational records.
 
-Account invitation and password changes are emulator-only. The app's unregistered process and telemetry prototypes are described in the [archive](../archive/process-and-telemetry-prototypes.md) and are outside the installed app navigation.
+Account invitation and password changes are emulator-only. Removed process and telemetry prototypes are documented in the [archive](../archive/process-and-telemetry-prototypes.md).
 
 ## Run order
 

@@ -15,4 +15,4 @@ Inputs are process form fields and a sensor-sync button. Outputs are local scree
 These screens are outside the registered routes in `main.dart`. The displayed sensor readings and sync feedback are sample behavior. No operational record is established by these screens.
 
 ## Related code
-`lib/features/process/presentation/process_screen.dart`, `lib/features/monitoring/presentation/monitoring_screen.dart`, `lib/main.dart`.
+The prototype screens were removed during the unused-code cleanup. The operational workflows are implemented in the inventory feature. `lib/main.dart` remains the app entry point.

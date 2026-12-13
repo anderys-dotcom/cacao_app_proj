@@ -1,12 +1,20 @@
 # Cacao Origin (TSAMSI)
 
+## Download the Android app
+
+**[Download TSAMSI 1.0.0 build 10](https://github.com/anderys-dotcom/cacao_app_proj/releases/download/v1.0.0-test.20261214.1/TSAMSI-1.0.0-build10.apk)**
+
+This testing build supports Android ARM64, ARMv7 and x86_64 devices. See the [release and installation guide](docs/releases/README.md) for the checksum, installation steps and known limitations. Read the [build 10 notes](docs/releases/build-10.md) or [browse all releases](https://github.com/anderys-dotcom/cacao_app_proj/releases).
+
 TSAMSI is an Android Flutter app for staff at a cacao cooperative or tablea producer. It tracks purchases from requisition through cash reconciliation and physical delivery. Staff can follow wet beans through fermentation and drying, record finished tablea and packaging use, inspect suppliers, and estimate future harvests from recorded history.
 
-[Run the app](#run-the-app) · [Staff workflows](#staff-workflows) · [Architecture](#architecture) · [Firestore model reference](#firestore-model-reference) · [Tests](#tests) · [Dry run kit](docs/dry-run/README.md)
+[Run the app](#run-the-app) · [Staff workflows](#staff-workflows) · [Architecture](#architecture) · [Firestore model reference](#firestore-model-reference) · [Tests](#tests) · [Documentation](docs/README.md)
+
+Application code is grouped by feature in `lib/features/`. Shared models and repositories live in `lib/models/` and `lib/data/`. Flutter tests follow the corresponding feature under `test/features/`. Release instructions live in `docs/releases/`, and guided workflow checks live in `docs/dry-run/`.
 
 ## Run the app
 
-Use Flutter with Dart `^3.14.0`, an Android toolchain compatible with the project's Java and Kotlin target of 17, and an Android device or emulator. The package is `cacao_app_prototype`, version `1.0.0+4`. Run these commands from the project root and replace `ANDROID_DEVICE_ID` with the ID listed by Flutter. [Package manifest](pubspec.yaml) · [Android build configuration](android/app/build.gradle.kts)
+Use Flutter with Dart `^3.14.0`, an Android toolchain compatible with the project's Java and Kotlin target of 17, and an Android device or emulator. The package is `cacao_app_prototype`, version `1.0.0+10`. Run these commands from the project root and replace `ANDROID_DEVICE_ID` with the ID listed by Flutter. [Package manifest](pubspec.yaml) · [Android build configuration](android/app/build.gradle.kts)
 
 ```sh
 flutter doctor
@@ -68,7 +76,7 @@ Balances are tracked per catalog item. The movement history provides traceabilit
 
 **Harvest Outlook.** Staff enter a combined monthly harvest total in kilograms. For each of the next three calendar months, the calculator sums observations by historical month, then averages totals for that calendar month across prior years. It excludes the current, incomplete month. A recorded zero contributes to the average, missing history yields no estimate, and one matching year is flagged as low confidence. Staff can save eligible months. An administrator can override a saved prediction and set purchasing demand and season. Recalculation preserves manual predictions. During a staff session, a lean forecast below planned demand raises a stockpile alert in Purchasing reminders. [Calculator](lib/features/forecast/domain/harvest_forecast_calculator.dart) · [Outlook screen](lib/features/forecast/presentation/forecast_screen.dart) · [Forecast repository](lib/data/forecasting_repository.dart)
 
-**Standalone prototypes.** The process-entry and telemetry screens demonstrate local form feedback and sample sensor readings. Neither screen is registered in app navigation. Operational fermentation, drying and production use the inventory workflows above. [Prototype notes](docs/archive/process-and-telemetry-prototypes.md)
+**Archived prototypes.** The former process-entry and telemetry screens were removed during cleanup. Operational fermentation, drying and production use the inventory workflows above. [Prototype notes](docs/archive/process-and-telemetry-prototypes.md)
 
 ## Architecture
 
@@ -214,7 +222,7 @@ flutter test
 
 | Suite | What it exercises | How to run |
 | --- | --- | --- |
-| [Dart and widget tests](test/) | Model conversion, grading, weights and pricing, forecast calculation, permissions shown in the UI, PDFs, receiving, counts, inventory and profile screens. | `flutter test`, or target a file such as `flutter test test/wet_receiving_test.dart`. |
+| [Dart and widget tests](test/) | Model conversion, grading, weights and pricing, forecast calculation, permissions shown in the UI, PDFs, receiving, counts, inventory and profile screens. | `flutter test`, or target a file such as `flutter test test/features/receiving/wet_receiving_test.dart`. |
 | [Auth and Firestore rule suites](test/rules/) | Requisition transitions, inventory writes, staff profile changes, alerts and activity access. | Run with the Firebase CLI, Node.js and Auth/Firestore emulators. Use a fresh emulator session per suite to isolate fixtures. See the example below. |
 | [Forecast rules](test/firestore/forecast_rules.test.cjs) | Forecast creation, recalculation and role restrictions on overrides. | Uses project `demo-cacao-forecast`. The suite requires `firebase` and `@firebase/rules-unit-testing` on Node's module path. |
 | [Example-data test](test/replace_demo_with_examples.test.mjs) | Replacement and preservation of example records in the Firestore emulator. | Run with `node --test test/replace_demo_with_examples.test.mjs` inside a fresh Firestore emulator session for `demo-cacao-req`. |

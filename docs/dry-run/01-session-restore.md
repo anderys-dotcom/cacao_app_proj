@@ -1,7 +1,7 @@
 # Feature: Session restore and splash
 
 **What it does:** Session restore and splash in the cacao purchasing and production workflow.
-**Where it lives:** `lib/main.dart; lib/features/splash/presentation/splash_screen.dart`.
+**Where it lives:** `lib/main.dart; lib/features/auth/presentation/sign_in_screen.dart`.
 
 ## Prerequisites
 - Complete [reset and seed](00-reset.md). Use the existing procurement officer UID listed in [seed data](data/README.md). Use the Android build connected to the approved dev/test project, or the Auth and Firestore emulators.

@@ -1,5 +1,7 @@
 # Cacao app documentation
 
+The [current Android release and installation guide](releases/README.md) is the starting point for downloading the app. The [project README](../README.md) summarizes the app and development workflow.
+
 ## Getting started
 
 - [Firebase setup](getting-started/firebase-setup.md) explains project access, Android configuration, and rules deployment.
@@ -32,7 +34,7 @@
 - [Inventory fix and redesign plan](archive/inventory-fix-and-redesign-plan.md) records completed phases and earlier interim states.
 - [Inventory UI plan](archive/inventory-ui-plan.md) is the superseded screen proposal.
 - [Phase 4 live manifest](archive/phase4-live-manifest.json) is a historical data manifest. Do not execute it.
-- [Process and telemetry prototypes](archive/process-and-telemetry-prototypes.md) describes unregistered screens.
+- [Process and telemetry prototypes](archive/process-and-telemetry-prototypes.md) records the removed experimental screens.
 
 ## Dry run feature checks
 

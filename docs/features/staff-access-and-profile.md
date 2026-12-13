@@ -19,7 +19,7 @@ Roles are `admin`, `manager`, and `procurement_officer`. A missing or inactive p
 Administrators open **Profile → Manage users** to invite staff, change names, usernames and roles, and deactivate or reactivate accounts. Login emails stay fixed. A deactivated account keeps its username and transaction history. Firebase Authentication still identifies the account, while Firestore denies staff operations. An offline device receives the change when it reconnects. Administrators cannot demote or deactivate their own account.
 
 ## Related code
-`lib/core/staff_session.dart`, `lib/features/splash/presentation/splash_screen.dart`, `lib/features/profile/presentation/profile_screen.dart`, `lib/data/users_repository.dart`.
+`lib/core/staff_session.dart`, `lib/features/auth/presentation/sign_in_screen.dart`, `lib/features/profile/presentation/profile_screen.dart`, `lib/data/users_repository.dart`.
 
 ## Staff example
 The live project has a procurement-officer example account at `gianferd12@gmail.com`. The password was supplied in this chat and is kept outside repository files. The account can sign in and read its staff profile.
