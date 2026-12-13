@@ -2,9 +2,9 @@
 
 ## Download the Android app
 
-**[Download TSAMSI 1.0.0 build 13](https://github.com/anderys-dotcom/cacao_app_proj/releases/download/v1.0.0-test.20261214.4/TSAMSI-1.0.0-build13.apk)**
+**[Download TSAMSI 1.0.0 build 14](https://github.com/anderys-dotcom/cacao_app_proj/releases/download/v1.0.0-test.20261214.5/TSAMSI-1.0.0-build14.apk)**
 
-This testing build supports Android ARM64, ARMv7 and x86_64 devices. See the [release and installation guide](docs/releases/README.md) for the checksum, installation steps and known limitations. Read the [build 13 notes](docs/releases/build-13.md) or [browse all releases](https://github.com/anderys-dotcom/cacao_app_proj/releases).
+This testing build supports Android ARM64, ARMv7 and x86_64 devices. See the [release and installation guide](docs/releases/README.md) for the checksum, installation steps and known limitations. Read the [build 14 notes](docs/releases/build-14.md) or [browse all releases](https://github.com/anderys-dotcom/cacao_app_proj/releases).
 
 TSAMSI is an Android Flutter app for staff at a cacao cooperative or tablea producer. It tracks purchases from requisition through cash reconciliation and physical delivery. Staff can follow wet beans through fermentation and drying, record finished tablea and packaging use, inspect suppliers, and estimate future harvests from recorded history.
 
@@ -14,7 +14,7 @@ Application code is grouped by feature in `lib/features/`. Shared models and rep
 
 ## Run the app
 
-Use Flutter with Dart `^3.14.0`, an Android toolchain compatible with the project's Java and Kotlin target of 17, and an Android device or emulator. The package is `cacao_app_prototype`, version `1.0.0+13`. Run these commands from the project root and replace `ANDROID_DEVICE_ID` with the ID listed by Flutter. [Package manifest](pubspec.yaml) · [Android build configuration](android/app/build.gradle.kts)
+Use Flutter with Dart `^3.14.0`, an Android toolchain compatible with the project's Java and Kotlin target of 17, and an Android device or emulator. The package is `cacao_app_prototype`, version `1.0.0+14`. Run these commands from the project root and replace `ANDROID_DEVICE_ID` with the ID listed by Flutter. [Package manifest](pubspec.yaml) · [Android build configuration](android/app/build.gradle.kts)
 
 ```sh
 flutter doctor
