@@ -53,6 +53,9 @@ class _InventoryHomeViewState extends ConsumerState<InventoryHomeView>
   Stream<List<FermentationBatch>>? _batchStream;
   Stream<List<DryingRun>>? _dryingStream;
   Stream<List<StockMovement>>? _historyStream;
+  Stream<List<StockCount>>? _countsStream;
+  int? _countsMonthKey;
+  Stream<List<ProductionRun>>? _runsStream;
 
   @override
   void didUpdateWidget(InventoryHomeView oldWidget) {
@@ -67,6 +70,31 @@ class _InventoryHomeViewState extends ConsumerState<InventoryHomeView>
         widget.catalog != oldWidget.catalog) {
       _historyStream = null;
     }
+    if (widget.catalog != oldWidget.catalog) {
+      _countsStream = null;
+      _countsMonthKey = null;
+    }
+    if (widget.runs != oldWidget.runs || widget.catalog != oldWidget.catalog) {
+      _runsStream = null;
+    }
+  }
+
+  Stream<List<StockCount>> _watchRecentCounts() {
+    if (widget.catalog != null) {
+      return _countsStream ??= Stream.value(const <StockCount>[]);
+    }
+    final now = manilaTime(DateTime.now());
+    final monthKey = now.year * 12 + now.month;
+    if (_countsStream == null || _countsMonthKey != monthKey) {
+      _countsMonthKey = monthKey;
+      _countsStream = inventoryFor(context).watchCountsSince(
+        DateTime.utc(
+          now.year,
+          now.month - 1,
+        ).subtract(const Duration(hours: 8)),
+      );
+    }
+    return _countsStream!;
   }
 
   late final TabController tabs = TabController(length: 4, vsync: this);
@@ -426,14 +454,7 @@ class _InventoryHomeViewState extends ConsumerState<InventoryHomeView>
                       controller: tabs,
                       children: [
                         StreamBuilder<List<StockCount>>(
-                          stream: widget.catalog == null
-                              ? inventoryFor(context).watchCountsSince(
-                                  DateTime.utc(
-                                    manilaTime(DateTime.now()).year,
-                                    manilaTime(DateTime.now()).month - 1,
-                                  ).subtract(const Duration(hours: 8)),
-                                )
-                              : Stream.value(const <StockCount>[]),
+                          stream: _watchRecentCounts(),
                           builder: (context, snapshot) => _summary(
                             items,
                             batches,
@@ -1051,7 +1072,7 @@ class _InventoryHomeViewState extends ConsumerState<InventoryHomeView>
         AppSpacing.gap,
         Text('Production runs', style: Theme.of(context).textTheme.titleLarge),
         StreamBuilder<List<ProductionRun>>(
-          stream:
+          stream: _runsStream ??=
               widget.runs ??
               (widget.catalog == null
                   ? inventoryFor(context).watchActiveProductionRuns()
