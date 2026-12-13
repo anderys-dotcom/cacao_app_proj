@@ -1,4 +1,3 @@
-import 'dart:convert';
 import 'dart:async';
 import 'dart:typed_data';
 
@@ -10,6 +9,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../core/activity_ui.dart';
 import '../../../core/app_providers.dart';
 import '../../../core/app_services.dart';
+import '../../../core/avatar_bytes.dart';
 import '../../../core/navigation/entity_navigator.dart';
 import '../../../core/staff_session.dart';
 import '../../../core/security/lock_service.dart' as session;
@@ -425,25 +425,38 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
   }
 }
 
-class _HeaderAvatar extends StatelessWidget {
+class _HeaderAvatar extends StatefulWidget {
   const _HeaderAvatar({required this.name, this.avatarBase64});
 
   final String name;
   final String? avatarBase64;
 
   @override
-  Widget build(BuildContext context) {
-    Uint8List? bytes;
-    if (avatarBase64 != null && avatarBase64!.isNotEmpty) {
-      try {
-        bytes = base64Decode(avatarBase64!);
-      } catch (_) {
-        bytes = null;
-      }
+  State<_HeaderAvatar> createState() => _HeaderAvatarState();
+}
+
+class _HeaderAvatarState extends State<_HeaderAvatar> {
+  Uint8List? _bytes;
+
+  @override
+  void initState() {
+    super.initState();
+    _bytes = decodeAvatarBase64(widget.avatarBase64);
+  }
+
+  @override
+  void didUpdateWidget(_HeaderAvatar oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.avatarBase64 != oldWidget.avatarBase64) {
+      _bytes = decodeAvatarBase64(widget.avatarBase64);
     }
-    final initial = name.trim().isEmpty
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final initial = widget.name.trim().isEmpty
         ? '?'
-        : name.trim().characters.first.toUpperCase();
+        : widget.name.trim().characters.first.toUpperCase();
 
     return Container(
       width: 38,
@@ -455,9 +468,9 @@ class _HeaderAvatar extends StatelessWidget {
       ),
       clipBehavior: Clip.antiAlias,
       alignment: Alignment.center,
-      child: bytes != null
+      child: _bytes != null
           ? Image.memory(
-              bytes,
+              _bytes!,
               fit: BoxFit.cover,
               width: 38,
               height: 38,

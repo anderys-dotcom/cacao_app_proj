@@ -9,6 +9,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../core/app_providers.dart';
 import '../../../core/app_spacing.dart';
+import '../../../core/avatar_bytes.dart';
 import '../../../core/staff_session.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/widgets/app_async_state.dart';
@@ -196,7 +197,9 @@ class _ProfileViewState extends ConsumerState<ProfileView> {
     } catch (error) {
       if (!mounted) return;
       setState(() => _errorText = 'Could not save profile: $error');
-      appMessage('Could not save profile. Check the error beside Save Changes.');
+      appMessage(
+        'Could not save profile. Check the error beside Save Changes.',
+      );
     } finally {
       if (mounted) setState(() => _saving = false);
     }
@@ -538,10 +541,18 @@ class _ProfileViewState extends ConsumerState<ProfileView> {
                       ListTile(
                         leading: const Icon(Icons.agriculture_outlined),
                         title: const Text('Suppliers'),
-                        subtitle: const Text('Manage regular and occasional suppliers'),
+                        subtitle: const Text(
+                          'Manage regular and occasional suppliers',
+                        ),
                         trailing: const Icon(Icons.chevron_right_rounded),
-                        onTap: () => Navigator.push(context, MaterialPageRoute(
-                          builder: (_) => SupplierManagementScreen(ref.read(suppliersProvider)))),
+                        onTap: () => Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                            builder: (_) => SupplierManagementScreen(
+                              ref.read(suppliersProvider),
+                            ),
+                          ),
+                        ),
                       ),
                       const Divider(height: 1),
                       ListTile(
@@ -560,7 +571,9 @@ class _ProfileViewState extends ConsumerState<ProfileView> {
                       ListTile(
                         leading: const Icon(Icons.person_add_alt_1_outlined),
                         title: const Text('Manage users'),
-                        subtitle: const Text('Staff profiles, roles, and access'),
+                        subtitle: const Text(
+                          'Staff profiles, roles, and access',
+                        ),
                         trailing: const Icon(Icons.chevron_right_rounded),
                         onTap: () => Navigator.push(
                           context,
@@ -751,7 +764,7 @@ class _ChangePasswordDialogState extends State<_ChangePasswordDialog> {
   );
 }
 
-class _AvatarCircle extends StatelessWidget {
+class _AvatarCircle extends StatefulWidget {
   const _AvatarCircle({
     required this.name,
     this.avatarBase64,
@@ -763,22 +776,35 @@ class _AvatarCircle extends StatelessWidget {
   final double radius;
 
   @override
-  Widget build(BuildContext context) {
-    Uint8List? bytes;
-    if (avatarBase64 != null && avatarBase64!.isNotEmpty) {
-      try {
-        bytes = base64Decode(avatarBase64!);
-      } catch (_) {
-        bytes = null;
-      }
+  State<_AvatarCircle> createState() => _AvatarCircleState();
+}
+
+class _AvatarCircleState extends State<_AvatarCircle> {
+  Uint8List? _bytes;
+
+  @override
+  void initState() {
+    super.initState();
+    _bytes = decodeAvatarBase64(widget.avatarBase64);
+  }
+
+  @override
+  void didUpdateWidget(_AvatarCircle oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.avatarBase64 != oldWidget.avatarBase64) {
+      _bytes = decodeAvatarBase64(widget.avatarBase64);
     }
-    final initial = name.trim().isEmpty
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final initial = widget.name.trim().isEmpty
         ? '?'
-        : name.trim().characters.first.toUpperCase();
+        : widget.name.trim().characters.first.toUpperCase();
 
     return Container(
-      width: radius * 2,
-      height: radius * 2,
+      width: widget.radius * 2,
+      height: widget.radius * 2,
       decoration: BoxDecoration(
         color: AppColors.primary,
         shape: BoxShape.circle,
@@ -786,17 +812,17 @@ class _AvatarCircle extends StatelessWidget {
       ),
       clipBehavior: Clip.antiAlias,
       alignment: Alignment.center,
-      child: bytes != null
+      child: _bytes != null
           ? Image.memory(
-              bytes,
+              _bytes!,
               fit: BoxFit.cover,
-              width: radius * 2,
-              height: radius * 2,
+              width: widget.radius * 2,
+              height: widget.radius * 2,
               errorBuilder: (_, _, _) => Text(
                 initial,
                 style: TextStyle(
                   color: AppColors.onAppBar,
-                  fontSize: radius * 0.72,
+                  fontSize: widget.radius * 0.72,
                   fontWeight: FontWeight.w700,
                 ),
               ),
@@ -805,7 +831,7 @@ class _AvatarCircle extends StatelessWidget {
               initial,
               style: TextStyle(
                 color: AppColors.onAppBar,
-                fontSize: radius * 0.72,
+                fontSize: widget.radius * 0.72,
                 fontWeight: FontWeight.w700,
               ),
             ),
