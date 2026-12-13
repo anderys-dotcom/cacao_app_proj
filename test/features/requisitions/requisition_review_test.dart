@@ -91,7 +91,7 @@ void main() {
       await tester.tap(find.text('Record decision'));
       await tester.pumpAndSettle();
       expect(
-        find.text('Attach at least one signed page for approval.'),
+        find.text('Attach the manager’s signed decision page.'),
         findsOneWidget,
       );
       expect(tester.takeException(), isNull);

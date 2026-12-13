@@ -187,8 +187,9 @@ class _ReviewState extends ConsumerState<RequisitionReviewScreen> {
       appMessage('Manager decision recorded.');
       Navigator.pop(context);
     } catch (e) {
-      if (mounted)
+      if (mounted) {
         setState(() => message = 'Could not record the decision. $e');
+      }
     } finally {
       if (mounted) setState(() => busy = false);
     }
