@@ -64,8 +64,8 @@ class _PurchasingState extends ConsumerState<RequisitionPurchasingScreen> {
         builder: (_) => RequisitionAssignmentScreen(widget.id, assignmentId),
       ));
       if (mounted) ref.invalidate(assignmentsProvider(widget.id));
-    } catch (error) {
-      if (mounted) appMessage('Could not assign consolidator. $error');
+    } catch (_) {
+      if (mounted) appMessage('Could not assign consolidator. Try again.');
     } finally {
       if (mounted) setState(() => busy = false);
     }
@@ -87,8 +87,8 @@ class _PurchasingState extends ConsumerState<RequisitionPurchasingScreen> {
     try {
       await ref.read(requisitionsProvider).markPurchased(header, actor);
       if (mounted) appMessage('Purchasing marked done.');
-    } catch (error) {
-      if (mounted) appMessage('Could not mark purchasing done. $error');
+    } catch (_) {
+      if (mounted) appMessage('Could not mark purchasing done. Try again.');
     }
   }
 
@@ -126,8 +126,8 @@ class _PurchasingState extends ConsumerState<RequisitionPurchasingScreen> {
             entry.when(
               loading: () =>
                   const AppAsyncState('Loading requisition…', loading: true),
-              error: (e, _) => AppAsyncState(
-                'Could not load requisition. $e',
+              error: (_, _) => AppAsyncState(
+                'Could not load requisition. Try again.',
                 retry: () => ref.invalidate(entryProvider(widget.id)),
               ),
               data: (value) {
@@ -207,8 +207,8 @@ class _PurchasingState extends ConsumerState<RequisitionPurchasingScreen> {
                                 'Loading partners…',
                                 loading: true,
                               ),
-                              error: (e, _) => AppAsyncState(
-                                'Could not load partners. $e',
+                              error: (_, _) => AppAsyncState(
+                                'Could not load partners. Try again.',
                                 retry: () => ref.invalidate(partnersProvider),
                               ),
                               data: (data) => Form(
@@ -385,8 +385,8 @@ class _PurchasingState extends ConsumerState<RequisitionPurchasingScreen> {
             assignments.when(
               loading: () =>
                   const AppAsyncState('Loading assignments…', loading: true),
-              error: (e, _) => AppAsyncState(
-                'Could not load all assignments. $e',
+              error: (_, _) => AppAsyncState(
+                'Could not load all assignments. Try again.',
                 retry: () => ref.invalidate(assignmentsProvider(widget.id)),
               ),
               data: (list) => list.isEmpty

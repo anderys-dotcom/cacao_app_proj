@@ -170,13 +170,11 @@ class _WetPickupFormState extends State<_WetPickupForm> {
     try {
       await widget.onSave(weights, _receiptId);
       if (mounted) Navigator.pop(context);
-    } catch (error) {
+    } catch (_) {
       if (mounted) {
         setState(() {
           _saving = false;
-          _error = error is StateError
-              ? error.message
-              : 'Could not save the wet-bean pickup inspection. Try again.';
+          _error = 'Could not save the wet-bean pickup inspection. Try again.';
         });
       }
     }

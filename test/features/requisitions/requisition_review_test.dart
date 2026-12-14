@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:cacao_app_prototype/models/scan.dart';
@@ -6,6 +7,7 @@ import 'package:cacao_app_prototype/models/requisition.dart';
 import 'package:cacao_app_prototype/models/firestore_enums.dart';
 import 'package:cacao_app_prototype/core/staff_session.dart';
 import 'package:cacao_app_prototype/core/theme/app_theme.dart';
+import 'package:cacao_app_prototype/data/requisitions_repository.dart';
 import 'package:cacao_app_prototype/features/requisitions/requisition_providers.dart';
 import 'package:cacao_app_prototype/features/requisitions/scan_capture_service.dart';
 import 'package:cacao_app_prototype/features/requisitions/presentation/requisition_review_screen.dart';
@@ -102,6 +104,97 @@ void main() {
       expect(tester.takeException(), isNull);
     },
   );
+
+  testWidgets('committed decision closes once even if local cleanup fails', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(320, 640);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final actor = AppUser(
+      uid: 'officer',
+      name: 'Officer',
+      username: 'officer',
+      email: 'officer@example.test',
+      role: UserRole.procurementOfficer,
+      createdAt: Timestamp.now(),
+    );
+    final header = Requisition(
+      id: 'req',
+      requisitionNo: 'REQ-TEST',
+      triggerType: RequisitionTriggerType.urgentRequest,
+      preparedBy: 'officer',
+      preparedByName: 'Officer',
+      status: RequisitionStatus.submitted,
+      notes: '',
+      createdAt: Timestamp.now(),
+      revision: 2,
+    );
+    final repo = _DecisionRepository();
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          staffProvider.overrideWith((_) => Stream.value(actor)),
+          entryProvider('req').overrideWith(
+            (_) => Stream.value((requisition: header, pending: false)),
+          ),
+          captureProvider.overrideWith((_) => _SignedCapture()),
+          requisitionsProvider.overrideWithValue(repo),
+        ],
+        child: MaterialApp(
+          theme: AppTheme.lightTheme,
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(context)
+                .copyWith(textScaler: const TextScaler.linear(2)),
+            child: child!,
+          ),
+          home: Consumer(
+            builder: (context, ref, _) => ref.watch(staffProvider).hasValue
+                ? Scaffold(
+                    body: TextButton(
+                      onPressed: () => Navigator.push<bool>(
+                        context,
+                        MaterialPageRoute(
+                          builder: (_) => RequisitionReviewScreen(header),
+                        ),
+                      ),
+                      child: const Text('Open review'),
+                    ),
+                  )
+                : const Scaffold(body: CircularProgressIndicator()),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Open review'));
+    await tester.pumpAndSettle();
+    expect(find.byType(Image), findsOneWidget);
+    expect(find.byIcon(Icons.arrow_upward), findsNothing);
+    expect(
+      tester.getTopLeft(find.text('Retake')).dy,
+      tester.getTopLeft(find.text('Remove')).dy,
+    );
+    await tester.ensureVisible(find.text('Record decision'));
+    await tester.tap(find.text('Record decision'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Record decision').last);
+    await tester.pump();
+    expect(repo.calls, 1);
+    expect(
+      tester
+          .widget<ElevatedButton>(
+            find.widgetWithText(ElevatedButton, 'Record decision'),
+          )
+          .onPressed,
+      isNull,
+    );
+    repo.pending.complete();
+    await tester.pumpAndSettle();
+    expect(find.text('Open review'), findsOneWidget);
+    expect(find.textContaining('Could not record the decision'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
 }
 
 class _EmptyCapture extends ScanCaptureService {
@@ -109,4 +202,42 @@ class _EmptyCapture extends ScanCaptureService {
   Future<({ReviewFormData? draft, String? error})> restore(
     String origin,
   ) async => (draft: null, error: null);
+}
+
+class _SignedCapture extends ScanCaptureService {
+  @override
+  Future<({ReviewFormData? draft, String? error})> restore(
+    String origin,
+  ) async => (
+    draft: ReviewFormData(
+      decision: ReviewDecision.approved,
+      name: 'Maria Reyes',
+      date: DateTime(2026, 12, 14),
+      pages: [jpeg(400)],
+    ),
+    error: null,
+  );
+
+  @override
+  Future<void> discard(String origin) async =>
+      throw StateError('cleanup failure');
+}
+
+class _DecisionRepository extends Fake implements RequisitionsRepository {
+  final pending = Completer<void>();
+  int calls = 0;
+
+  @override
+  Future<void> recordDecision(
+    Requisition header,
+    AppUser actor, {
+    required ReviewDecision decision,
+    required String reviewerName,
+    required DateTime decidedAt,
+    required String remarks,
+    required List<Uint8List> pages,
+  }) {
+    calls++;
+    return pending.future;
+  }
 }

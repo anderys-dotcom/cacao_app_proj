@@ -199,8 +199,10 @@ class _SupplierQuotesPanelState extends ConsumerState<SupplierQuotesPanel> {
         QuoteStatus.declined => repo.declineQuote(id, a, quote!, remarks),
       };
       if (mounted) appMessage('Quote saved.');
-    } catch (error) {
-      if (mounted) appMessage('Could not save the quote. $error');
+    } catch (_) {
+      if (mounted) {
+        appMessage('Could not save the quote. Try again.', context: context);
+      }
     } finally {
       if (mounted) setState(() => busy = false);
     }
@@ -211,7 +213,9 @@ class _SupplierQuotesPanelState extends ConsumerState<SupplierQuotesPanel> {
     final a = widget.assignment;
     final partners = ref.watch(partnersProvider);
     final sellers =
-        partners.value?.suppliers.where((s) => s.isApproved && s.isActive).toList() ??
+        partners.value?.suppliers
+            .where((s) => s.isApproved && s.isActive)
+            .toList() ??
         <Supplier>[];
     final key = (id: widget.requisitionId, assignmentId: a.id);
     final quotes = ref.watch(_quotesProvider(key));
@@ -241,8 +245,8 @@ class _SupplierQuotesPanelState extends ConsumerState<SupplierQuotesPanel> {
         quotes.when(
           loading: () =>
               const AppAsyncState('Loading supplier quotes…', loading: true),
-          error: (error, _) => AppAsyncState(
-            'Could not load quotes. $error',
+          error: (_, _) => AppAsyncState(
+            'Could not load quotes. Try again.',
             retry: () => ref.invalidate(_quotesProvider(key)),
           ),
           data: (list) => Column(
@@ -462,9 +466,12 @@ class _DryQuoteReceiptFormState extends ConsumerState<DryQuoteReceiptForm> {
                                 : 'Purchase receipt saved. Record the physical arrival in Receiving after purchasing is marked done.',
                           );
                         }
-                      } catch (error) {
-                        if (mounted) {
-                          appMessage('Could not save the receipt. $error');
+                      } catch (_) {
+                        if (context.mounted) {
+                          appMessage(
+                            'Could not save the receipt. Try again.',
+                            context: context,
+                          );
                         }
                       } finally {
                         if (mounted) setState(() => saving = false);

@@ -78,10 +78,10 @@ class _NoticeDialogState extends ConsumerState<_NoticeDialog> {
             _name.text,
           );
       if (mounted) Navigator.pop(context);
-    } catch (error) {
+    } catch (_) {
       if (mounted) {
         setState(
-          () => _error = error is ArgumentError ? error.message.toString() : 'Could not log the notice. Confirm the purchase and any required signature first.',
+          () => _error = 'Could not log the notice. Confirm the purchase and any required signature first.',
         );
       }
     } finally {

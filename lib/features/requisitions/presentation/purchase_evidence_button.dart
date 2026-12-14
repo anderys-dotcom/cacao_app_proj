@@ -102,12 +102,10 @@ class _EvidenceDialogState extends ConsumerState<_EvidenceDialog> {
             signer: _signer.text,
           );
       if (mounted) Navigator.pop(context);
-    } catch (error) {
+    } catch (_) {
       if (mounted) {
         setState(
-          () => _error = error is ArgumentError
-              ? error.message.toString()
-              : 'Could not save the evidence.',
+          () => _error = 'Could not save the evidence. Check the required fields and try again.',
         );
       }
     } finally {

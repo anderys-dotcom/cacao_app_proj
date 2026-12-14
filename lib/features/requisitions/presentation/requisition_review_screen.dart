@@ -204,11 +204,7 @@ class _ReviewState extends ConsumerState<RequisitionReviewScreen> {
     } finally {
       if (mounted) setState(() => busy = false);
     }
-    try {
-      await capture.discard(origin);
-    } catch (_) {
-      // Local draft cleanup does not change the committed decision.
-    }
+    unawaited(capture.discard(origin).catchError((Object _) {}));
     if (!mounted) return;
     Navigator.pop(context, true);
   }

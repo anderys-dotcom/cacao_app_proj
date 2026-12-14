@@ -262,8 +262,6 @@ class _PickupInspectionFormState extends State<_PickupInspectionForm> {
     try {
       await widget.onSave(result);
       if (mounted) Navigator.pop(context, true);
-    } on StateError catch (error) {
-      if (mounted) setState(() => _error = error.message);
     } catch (_) {
       if (mounted) {
         setState(

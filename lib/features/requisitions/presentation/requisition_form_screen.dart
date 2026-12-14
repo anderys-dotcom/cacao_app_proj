@@ -413,6 +413,13 @@ class _FormState extends ConsumerState<RequisitionFormScreen> {
           ),
           data: (catalog) {
             final byId = {for (final item in catalog.items) item.id: item};
+            if (widget.original == null) {
+              for (final line in lines) {
+                if (byId[line.selected]?.category == InventoryCategory.tablea) {
+                  line.selected = null;
+                }
+              }
+            }
             final selected = lines.map((line) => line.selected).toSet();
             final lowStock = requisitionCatalogItems(byId.values)
                 .where(

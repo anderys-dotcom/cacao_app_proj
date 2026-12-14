@@ -58,38 +58,44 @@ class ScanPageList extends StatelessWidget {
                 ),
               ],
             ),
-            if (move != null && count > 1 || retake != null || remove != null)
-              Wrap(
-                spacing: AppSpacing.small,
+            if (move != null && count > 1)
+              Row(
                 children: [
-                  if (move != null && count > 1) ...[
-                    IconButton(
-                      tooltip: 'Move page ${i + 1} up',
-                      onPressed: i == 0 ? null : () => move!(i, i - 1),
-                      icon: const Icon(Icons.arrow_upward),
-                    ),
-                    IconButton(
-                      tooltip: 'Move page ${i + 1} down',
-                      onPressed: i + 1 == count ? null : () => move!(i, i + 1),
-                      icon: const Icon(Icons.arrow_downward),
-                    ),
-                  ],
+                  IconButton(
+                    tooltip: 'Move page ${i + 1} up',
+                    onPressed: i == 0 ? null : () => move!(i, i - 1),
+                    icon: const Icon(Icons.arrow_upward),
+                  ),
+                  IconButton(
+                    tooltip: 'Move page ${i + 1} down',
+                    onPressed: i + 1 == count ? null : () => move!(i, i + 1),
+                    icon: const Icon(Icons.arrow_downward),
+                  ),
+                ],
+              ),
+            if (retake != null || remove != null)
+              Row(
+                children: [
                   if (retake != null)
-                    Tooltip(
-                      message: 'Retake page ${i + 1}',
-                      child: TextButton.icon(
-                        onPressed: () => retake!(i),
-                        icon: const Icon(Icons.camera_alt_outlined),
-                        label: const Text('Retake'),
+                    Expanded(
+                      child: Tooltip(
+                        message: 'Retake page ${i + 1}',
+                        child: TextButton.icon(
+                          onPressed: () => retake!(i),
+                          icon: const Icon(Icons.camera_alt_outlined),
+                          label: const Text('Retake'),
+                        ),
                       ),
                     ),
                   if (remove != null)
-                    Tooltip(
-                      message: 'Remove page ${i + 1}',
-                      child: TextButton.icon(
-                        onPressed: () => remove!(i),
-                        icon: const Icon(Icons.delete_outline),
-                        label: const Text('Remove'),
+                    Expanded(
+                      child: Tooltip(
+                        message: 'Remove page ${i + 1}',
+                        child: TextButton.icon(
+                          onPressed: () => remove!(i),
+                          icon: const Icon(Icons.delete_outline),
+                          label: const Text('Remove'),
+                        ),
                       ),
                     ),
                 ],

@@ -33,11 +33,16 @@ Future<String?> chooseRequisitionItem(
   context: context,
   isScrollControlled: true,
   useSafeArea: true,
-  builder: (_) => _ItemPicker(
-    items: requisitionCatalogItems(items)
-        .where((item) => !used.contains(item.id))
-        .toList(),
-    wetAvailable: !used.contains(wetBeansItemId),
+  builder: (sheetContext) => Padding(
+    padding: EdgeInsets.only(
+      bottom: MediaQuery.viewInsetsOf(sheetContext).bottom,
+    ),
+    child: _ItemPicker(
+      items: requisitionCatalogItems(items)
+          .where((item) => !used.contains(item.id))
+          .toList(),
+      wetAvailable: !used.contains(wetBeansItemId),
+    ),
   ),
 );
 
@@ -85,20 +90,17 @@ class _ItemPickerState extends State<_ItemPicker> {
     return FractionallySizedBox(
       heightFactor: .82,
       child: Padding(
-        padding: EdgeInsets.fromLTRB(
-          16,
-          12,
-          16,
-          MediaQuery.viewInsetsOf(context).bottom + 12,
-        ),
+        padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Text(
-              'Choose inventory item',
-              style: Theme.of(context).textTheme.titleLarge,
-            ),
-            const SizedBox(height: 12),
+            if (MediaQuery.viewInsetsOf(context).bottom == 0) ...[
+              Text(
+                'Choose inventory item',
+                style: Theme.of(context).textTheme.titleLarge,
+              ),
+              const SizedBox(height: 12),
+            ],
             TextField(
               autofocus: true,
               decoration: const InputDecoration(
@@ -125,7 +127,12 @@ class _ItemPickerState extends State<_ItemPicker> {
                       for (final (id, label) in entries)
                         if (label.toLowerCase().contains(query))
                           ListTile(
-                            title: Text(label),
+                            title: Text(
+                              label,
+                              style: Theme.of(context).textTheme.bodySmall,
+                              maxLines: 3,
+                              overflow: TextOverflow.ellipsis,
+                            ),
                             onTap: () => Navigator.pop(context, id),
                           ),
                     ],

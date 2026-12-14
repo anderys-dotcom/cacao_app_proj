@@ -495,7 +495,7 @@ class _LinkedAlerts extends ConsumerWidget {
       .when(
         loading: () =>
             const AppAsyncState('Loading linked alert…', loading: true),
-        error: (error, _) => AppAsyncState(
+        error: (_, _) => AppAsyncState(
           'Could not load linked alert. Retry.',
           retry: () => ref.invalidate(requisitionAlertsProvider(id)),
         ),

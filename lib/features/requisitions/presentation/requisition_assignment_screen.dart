@@ -86,8 +86,8 @@ class _AssignmentState extends ConsumerState<RequisitionAssignmentScreen> {
   void queued(Future<void> operation, String label) {
     unawaited(
       operation.catchError(
-        (Object error) =>
-            appMessage('$label could not sync. Reopen this assignment. $error'),
+        (Object _) =>
+            appMessage('$label could not sync. Reopen this assignment.'),
       ),
     );
     appMessage('$label queued.');
@@ -227,8 +227,8 @@ class _AssignmentState extends ConsumerState<RequisitionAssignmentScreen> {
             actor: actor,
             pickupInspectionId: assignment.wetPickupInspectionId,
           );
-    } catch (error) {
-      appMessage('Receipt could not be saved: $error');
+    } catch (_) {
+      appMessage('Receipt could not be saved. Try again.');
       if (mounted) setState(() => busy = false);
       return;
     }
@@ -370,8 +370,8 @@ class _AssignmentState extends ConsumerState<RequisitionAssignmentScreen> {
             assignment.when(
               loading: () =>
                   const AppAsyncState('Loading assignment…', loading: true),
-              error: (e, _) => AppAsyncState(
-                'Could not load assignment. $e',
+              error: (_, _) => AppAsyncState(
+                'Could not load assignment. Try again.',
                 retry: () => ref.invalidate(assignmentProvider(key)),
               ),
               data: (entry) {
@@ -531,8 +531,8 @@ class _AssignmentState extends ConsumerState<RequisitionAssignmentScreen> {
                                 'Loading cashiers…',
                                 loading: true,
                               ),
-                              error: (e, _) => AppAsyncState(
-                                'Could not load cashiers. $e',
+                              error: (_, _) => AppAsyncState(
+                                'Could not load cashiers. Try again.',
                                 retry: () => ref.invalidate(cashiersProvider),
                               ),
                               data: (list) => DropdownButtonFormField<String>(
@@ -655,8 +655,8 @@ class _AssignmentState extends ConsumerState<RequisitionAssignmentScreen> {
                         'Loading all receipts…',
                         loading: true,
                       ),
-                      error: (e, _) => AppAsyncState(
-                        'Could not load complete receipts. $e',
+                      error: (_, _) => AppAsyncState(
+                        'Could not load complete receipts. Try again.',
                         retry: () => ref.invalidate(receiptsProvider(key)),
                       ),
                       data: (lines) => Column(
@@ -738,8 +738,8 @@ class _AssignmentState extends ConsumerState<RequisitionAssignmentScreen> {
                                       'Loading cashiers…',
                                       loading: true,
                                     ),
-                                    error: (e, _) => AppAsyncState(
-                                      'Could not load cashiers. $e',
+                                    error: (_, _) => AppAsyncState(
+                                      'Could not load cashiers. Try again.',
                                       retry: () =>
                                           ref.invalidate(cashiersProvider),
                                     ),
@@ -851,8 +851,8 @@ class _AssignmentState extends ConsumerState<RequisitionAssignmentScreen> {
                           'Loading inventory…',
                           loading: true,
                         ),
-                        error: (e, _) => AppAsyncState(
-                          'Could not load inventory. $e',
+                        error: (_, _) => AppAsyncState(
+                          'Could not load inventory. Try again.',
                           retry: () => ref.invalidate(catalogProvider),
                         ),
                         data: (data) {
@@ -1175,7 +1175,7 @@ class _ReceiptHistory extends ConsumerWidget {
       children: [
         deliveries.when(
           loading: () => const Text('Loading deliveries…'),
-          error: (error, _) => Text('Could not load deliveries: $error'),
+          error: (_, _) => const Text('Could not load deliveries. Try again.'),
           data: (events) => Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -1191,7 +1191,7 @@ class _ReceiptHistory extends ConsumerWidget {
         ),
         movements.when(
           loading: () => const Text('Loading linked stock movements…'),
-          error: (error, _) => Text('Could not load stock movements: $error'),
+          error: (_, _) => const Text('Could not load stock movements. Try again.'),
           data: (items) => Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [

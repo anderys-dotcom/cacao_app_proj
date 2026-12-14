@@ -34,6 +34,60 @@ InventoryItem stock(String id, int onHand) => InventoryItem(
 );
 
 void main() {
+  testWidgets(
+    'searchable item sheet fits a small phone with large text and keyboard',
+    (tester) async {
+      tester.view.physicalSize = const Size(320, 640);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      const sticker = InventoryItem(
+        id: 'sticker-75',
+        name: 'Fermented Tablea sticker 75 g',
+        category: InventoryCategory.packaging,
+        variant: InventoryVariant.sticker,
+        unit: InventoryUnit.pcs,
+        quantityOnHand: 0,
+        reorderLevel: 0,
+      );
+      String? chosen;
+      await tester.pumpWidget(
+        MaterialApp(
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(context)
+                .copyWith(textScaler: const TextScaler.linear(2)),
+            child: child!,
+          ),
+          home: Scaffold(
+            body: Builder(
+              builder: (context) => TextButton(
+                onPressed: () async => chosen = await chooseRequisitionItem(
+                  context,
+                  [sticker],
+                  used: {},
+                ),
+                child: const Text('Choose item'),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('Choose item'));
+      await tester.pumpAndSettle();
+      final search = find.widgetWithText(TextField, 'Search items');
+      await tester.enterText(search, 'fermented');
+      await tester.showKeyboard(search);
+      tester.view.viewInsets = const FakeViewPadding(bottom: 260);
+      await tester.pumpAndSettle();
+      expect(find.text('Stickers'), findsOneWidget);
+      expect(find.text('Fermented Tablea sticker 75 g'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+      await tester.ensureVisible(find.text('Fermented Tablea sticker 75 g'));
+      await tester.tap(find.text('Fermented Tablea sticker 75 g'));
+      await tester.pumpAndSettle();
+      expect(chosen, 'sticker-75');
+    },
+  );
+
   test(
     'catalog keeps operational dried beans and excludes finished Tablea',
     () {
@@ -82,6 +136,60 @@ void main() {
       ]);
     },
   );
+
+  testWidgets('finished Tablea from an alert is not preselected for purchase', (
+    tester,
+  ) async {
+    const finished = InventoryItem(
+      id: 'finished',
+      name: 'Fermented Tablea 75 g',
+      category: InventoryCategory.tablea,
+      variant: InventoryVariant.fermentedTablea,
+      unit: InventoryUnit.pcs,
+      quantityOnHand: 0,
+      reorderLevel: 0,
+    );
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          staffProvider.overrideWith((_) => Stream.value(officer)),
+          catalogProvider.overrideWith(
+            (_) async => (items: [finished], cached: false),
+          ),
+        ],
+        child: const MaterialApp(
+          home: RequisitionFormScreen(initialItemId: 'finished'),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Fermented Tablea 75 g'), findsNothing);
+    expect(find.text('Inventory item *'), findsOneWidget);
+  });
+
+  testWidgets('missing required fields show inline errors', (tester) async {
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          staffProvider.overrideWith((_) => Stream.value(officer)),
+          catalogProvider.overrideWith(
+            (_) async => (items: <InventoryItem>[], cached: false),
+          ),
+        ],
+        child: const MaterialApp(home: RequisitionFormScreen()),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Save draft'));
+    await tester.pumpAndSettle();
+    expect(find.text('Select a trigger type.'), findsOneWidget);
+    expect(find.text('Select an inventory item.'), findsOneWidget);
+    expect(find.text('Enter a positive whole quantity.'), findsOneWidget);
+    expect(
+      find.text('Enter a peso amount with up to two decimals.'),
+      findsOneWidget,
+    );
+  });
   test('peso parsing is exact down to a centavo', () {
     expect(parseCentavos(' 0.01 '), 1);
     expect(parseCentavos('12.3'), 1230);

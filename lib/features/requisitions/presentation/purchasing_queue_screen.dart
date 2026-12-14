@@ -67,7 +67,7 @@ class _PurchasingQueueState extends ConsumerState<PurchasingQueueScreen> {
                   error: (error, _) => AppAsyncState(
                     isRequisitionListPreconditionError(error)
                         ? 'The purchasing list needs its database index. Ask an administrator to check it.'
-                        : 'Could not load purchases. $error',
+                        : 'Could not load purchases. Try again.',
                     retry: () => ref.invalidate(listProvider(status)),
                   ),
                   data: (entries) => entries.isEmpty
