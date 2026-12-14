@@ -14,29 +14,33 @@ class AppAsyncState extends StatelessWidget {
   final bool loading;
   @override
   Widget build(BuildContext context) => Center(
-    child: Padding(
-      padding: AppSpacing.inset,
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          if (loading) ...[
-            for (final width in [220.0, 180.0, 205.0]) ...[
-              Container(
-                width: width,
-                height: 18,
-                decoration: BoxDecoration(
-                  color: Theme.of(context).colorScheme.surfaceContainerHighest,
-                  borderRadius: BorderRadius.circular(8),
+    child: SingleChildScrollView(
+      child: Padding(
+        padding: AppSpacing.inset,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (loading) ...[
+              for (final width in [220.0, 180.0, 205.0]) ...[
+                Container(
+                  width: width,
+                  height: 18,
+                  decoration: BoxDecoration(
+                    color: Theme.of(context)
+                        .colorScheme
+                        .surfaceContainerHighest,
+                    borderRadius: BorderRadius.circular(8),
+                  ),
                 ),
-              ),
+                AppSpacing.smallGap,
+              ],
               AppSpacing.smallGap,
             ],
-            AppSpacing.smallGap,
+            Text(message, textAlign: TextAlign.center),
+            if (retry != null)
+              TextButton(onPressed: retry, child: const Text('Try again')),
           ],
-          Text(message, textAlign: TextAlign.center),
-          if (retry != null)
-            TextButton(onPressed: retry, child: const Text('Try again')),
-        ],
+        ),
       ),
     ),
   );

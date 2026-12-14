@@ -14,6 +14,9 @@ void main() {
   testWidgets('draft shows its details, next step and empty linked records', (
     tester,
   ) async {
+    tester.view.physicalSize = const Size(320, 640);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
     final header = Requisition(
       id: 'request',
       requisitionNo: 'REQ-EXAMPLE',
@@ -48,21 +51,24 @@ void main() {
           requisitionAlertsProvider('request')
               .overrideWith((_) => Stream.value([])),
         ],
-        child: const MaterialApp(home: RequisitionDetailScreen('request')),
+        child: MaterialApp(
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(context)
+                .copyWith(textScaler: const TextScaler.linear(2)),
+            child: child!,
+          ),
+          home: const RequisitionDetailScreen('request'),
+        ),
       ),
     );
     await tester.pumpAndSettle();
     expect(find.text('REQ-EXAMPLE'), findsOneWidget);
-    expect(find.text('Weekly order'), findsOneWidget);
     expect(find.textContaining('Next: check the items'), findsOneWidget);
-    await tester.scrollUntilVisible(find.text('History and documents'), 250);
-    await tester.tap(find.text('History and documents'));
+    await tester.scrollUntilVisible(find.text('Weekly order'), 150);
+    await tester.scrollUntilVisible(find.text('History'), 250);
+    await tester.tap(find.text('History'));
     await tester.pumpAndSettle();
-    await tester.scrollUntilVisible(
-      find.text('No linked stockpile alert.'),
-      250,
-    );
-    expect(find.text('No linked stockpile alert.'), findsOneWidget);
+    expect(find.text('No linked stockpile alert.'), findsNothing);
     await tester.scrollUntilVisible(find.text('No activity recorded.'), 250);
     expect(find.text('No activity recorded.'), findsOneWidget);
   });

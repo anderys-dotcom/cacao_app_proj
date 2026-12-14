@@ -10,7 +10,7 @@ import '../../../core/widgets/app_async_state.dart';
 import '../../../core/widgets/app_feedback.dart';
 import '../../../core/widgets/app_list_row.dart';
 import '../../../core/widgets/record_ui.dart'
-    show StatusChip, requisitionRecordStatus;
+    show StatusChip, requisitionRecordStatus, displayDateTime;
 import '../../../core/widgets/procurement_ui.dart';
 import '../../../data/requisitions_repository.dart';
 import '../../../data/weekly_purchasing.dart';
@@ -52,17 +52,26 @@ class _DetailState extends ConsumerState<RequisitionDetailScreen> {
         return;
       }
       final actor = ref.read(staffProvider).requireValue!;
+      final messenger = ScaffoldMessenger.of(context);
       final commit = ref.read(requisitionsProvider).submit(saved, actor);
       unawaited(
-        commit.catchError(
-          (Object e) => appMessage(
-            'Submission of ${saved.header.requisitionNo} failed. Reopen the draft. $e',
-          ),
-        ),
+        commit.catchError((Object _) {
+          if (messenger.mounted) {
+            messenger.showSnackBar(
+              SnackBar(
+                content: Text(
+                  'Submission of ${saved.header.requisitionNo} failed. Reopen the draft.',
+                ),
+              ),
+            );
+          }
+        }),
       );
       Navigator.pop(context);
-    } catch (e) {
-      appMessage('Could not submit the draft. $e');
+    } catch (_) {
+      if (mounted) {
+        appMessage('Could not submit the draft. Try again.', context: context);
+      }
     } finally {
       if (mounted) setState(() => busy = false);
     }
@@ -82,8 +91,10 @@ class _DetailState extends ConsumerState<RequisitionDetailScreen> {
           filename: '${saved.header.requisitionNo}.pdf',
         );
       }
-    } catch (e) {
-      appMessage('Could not open the PDF. $e');
+    } catch (_) {
+      if (mounted) {
+        appMessage('Could not open the PDF. Try again.', context: context);
+      }
     } finally {
       if (mounted) setState(() => busy = false);
     }
@@ -107,10 +118,14 @@ class _DetailState extends ConsumerState<RequisitionDetailScreen> {
         .read(requisitionsProvider)
         .resolveDenial(header, actor, returnForRevision: revise);
     unawaited(
-      commit.catchError(
-        (Object e) =>
-            appMessage('Could not sync $action. Reopen the requisition. $e'),
-      ),
+      commit.catchError((Object _) {
+        if (mounted) {
+          appMessage(
+            'Could not sync $action. Reopen the requisition.',
+            context: context,
+          );
+        }
+      }),
     );
   }
 
@@ -132,7 +147,13 @@ class _DetailState extends ConsumerState<RequisitionDetailScreen> {
         ? detail.value
         : null;
     return Scaffold(
-      appBar: AppBar(title: const Text('Requisition details')),
+      appBar: AppBar(
+        title: Text(
+          MediaQuery.textScalerOf(context).scale(16) > 24
+              ? 'Request'
+              : 'Requisition details',
+        ),
+      ),
       bottomNavigationBar: activeDraft == null
           ? null
           : StickyBottomBar(
@@ -167,8 +188,8 @@ class _DetailState extends ConsumerState<RequisitionDetailScreen> {
           skipLoadingOnReload: false,
           loading: () =>
               const AppAsyncState('Loading requisition…', loading: true),
-          error: (e, _) => AppAsyncState(
-            'Could not load the requisition. $e',
+          error: (_, _) => AppAsyncState(
+            'Could not load the requisition. Check your connection and retry.',
             retry: () => ref.invalidate(entryProvider(widget.id)),
           ),
           data: (entry) {
@@ -207,12 +228,6 @@ class _DetailState extends ConsumerState<RequisitionDetailScreen> {
                         h.requisitionNo,
                         style: Theme.of(context).textTheme.bodySmall,
                       ),
-                      const SizedBox(height: 8),
-                      Text(
-                        'Requisition details',
-                        style: Theme.of(context).textTheme.titleLarge,
-                      ),
-                      const SizedBox(height: 8),
                       Wrap(
                         spacing: AppSpacing.small,
                         children: [
@@ -220,7 +235,49 @@ class _DetailState extends ConsumerState<RequisitionDetailScreen> {
                           if (entry.pending) const PendingSyncIcon(),
                         ],
                       ),
-                      AppSpacing.smallGap,
+                    ],
+                  ),
+                ),
+                AppSpacing.gap,
+                RequisitionProgress(
+                  status: requisitionRecordStatus(h.status),
+                  compact: true,
+                ),
+                AppSpacing.gap,
+                if (detail.isLoading)
+                  const AppAsyncState('Loading all line items…', loading: true),
+                if (detail.hasError)
+                  AppAsyncState(
+                    'Could not load all line items. Check your connection and retry.',
+                    retry: () => ref.invalidate(detailProvider(widget.id)),
+                  ),
+                if (saved != null) ...[
+                  Text(
+                    'Requested items',
+                    style: Theme.of(context).textTheme.titleMedium,
+                  ),
+                  AppSpacing.smallGap,
+                  for (final line in saved.lines) ...[
+                    AppListRow(
+                      title: line.itemName,
+                      subtitle:
+                          '${quantityLabel(line.quantityRequested, line.pricingUnit)} × ${priceLabel(line.estimatedUnitPrice, line.pricingUnit)} · ${amountPesos(lineAmount(line))}',
+                    ),
+                    AppSpacing.smallGap,
+                  ],
+                  AppCard(
+                    child: KeyValueRow('Estimated total', amountPesos(total!)),
+                  ),
+                ],
+                AppSpacing.gap,
+                AppCard(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Request info',
+                        style: Theme.of(context).textTheme.titleMedium,
+                      ),
                       KeyValueRow('Date', dateLabel(h.createdAt.toDate())),
                       KeyValueRow('Prepared by', h.preparedByName),
                       KeyValueRow('Reason', triggerLabel(h.triggerType)),
@@ -229,20 +286,39 @@ class _DetailState extends ConsumerState<RequisitionDetailScreen> {
                   ),
                 ),
                 AppSpacing.gap,
-                RequisitionProgress(status: requisitionRecordStatus(h.status)),
-                AppSpacing.gap,
+                if (saved != null) ...[
+                  SecondaryButton(
+                    MediaQuery.textScalerOf(context).scale(16) > 24
+                        ? 'Save/share PDF'
+                        : 'Save/share as PDF',
+                    icon: Icons.picture_as_pdf_outlined,
+                    onPressed: busy ? null : () => export(saved, false),
+                  ),
+                  TextButton.icon(
+                    onPressed: busy ? null : () => export(saved, true),
+                    icon: const Icon(Icons.print),
+                    label: const Text('Print'),
+                  ),
+                ],
                 if (h.status == RequisitionStatus.submitted &&
                     (actor.role.canReviewRequisitions ||
                         actor.role == UserRole.procurementOfficer))
                   SecondaryButton(
                     'Record manager decision',
                     icon: Icons.rate_review_outlined,
-                    onPressed: () => Navigator.push(
-                      context,
-                      MaterialPageRoute(
-                        builder: (_) => RequisitionReviewScreen(h),
-                      ),
-                    ),
+                    onPressed: () async {
+                      final recorded = await Navigator.push<bool>(
+                        context,
+                        MaterialPageRoute(
+                          builder: (_) => RequisitionReviewScreen(h),
+                        ),
+                      );
+                      if (!context.mounted || recorded != true) return;
+                      appMessage(
+                        'Manager decision recorded.',
+                        context: context,
+                      );
+                    },
                   ),
                 if (h.status == RequisitionStatus.denied &&
                     actor.role.canReviewRequisitions) ...[
@@ -272,8 +348,8 @@ class _DetailState extends ConsumerState<RequisitionDetailScreen> {
                           'Loading assignments…',
                           loading: true,
                         ),
-                        error: (e, _) => AppAsyncState(
-                          'Could not load assignments. $e',
+                        error: (_, _) => AppAsyncState(
+                          'Could not load assignments. Try again.',
                           retry: () =>
                               ref.invalidate(assignmentsProvider(h.id)),
                         ),
@@ -307,45 +383,13 @@ class _DetailState extends ConsumerState<RequisitionDetailScreen> {
                     child: const Text('Open Receiving for physical deliveries'),
                   ),
                 ],
-                if (detail.isLoading)
-                  const AppAsyncState('Loading all line items…', loading: true),
-                if (detail.hasError)
-                  AppAsyncState(
-                    'Cannot load the complete line items. ${detail.error}',
-                    retry: () => ref.invalidate(detailProvider(widget.id)),
-                  ),
-                if (saved != null) ...[
-                  Text(
-                    'Requested items',
-                    style: Theme.of(context).textTheme.titleMedium,
-                  ),
-                  AppSpacing.smallGap,
-                  for (final line in saved.lines) ...[
-                    AppListRow(
-                      title: line.itemName,
-                      subtitle:
-                          '${quantityLabel(line.quantityRequested, line.pricingUnit)} × ${priceLabel(line.estimatedUnitPrice, line.pricingUnit)} · ${amountPesos(lineAmount(line))}',
-                    ),
-                    AppSpacing.smallGap,
-                  ],
-                  AppCard(
-                    child: KeyValueRow('Estimated total', amountPesos(total!)),
-                  ),
-                  AppSpacing.gap,
-                  OutlinedButton.icon(
-                    onPressed: busy ? null : () => export(saved, true),
-                    icon: const Icon(Icons.print),
-                    label: const Text('Print'),
-                  ),
-                  TextButton.icon(
-                    onPressed: busy ? null : () => export(saved, false),
-                    icon: const Icon(Icons.share),
-                    label: const Text('Save/share as PDF'),
-                  ),
-                ],
                 ExpansionTile(
                   leading: const Icon(Icons.timeline_outlined),
-                  title: const Text('History and documents'),
+                  title: Text(
+                    MediaQuery.textScalerOf(context).scale(16) > 24
+                        ? 'History'
+                        : 'History and documents',
+                  ),
                   childrenPadding: AppSpacing.inset,
                   children: [
                     if (h.triggerType ==
@@ -389,8 +433,8 @@ class _AssignmentSummary extends ConsumerWidget {
       ),
       footer: receipts.when(
         loading: () => const AppAsyncState('Loading receipts…', loading: true),
-        error: (e, _) => AppAsyncState(
-          'Could not load receipts. $e',
+        error: (_, _) => AppAsyncState(
+          'Could not load receipts. Try again.',
           retry: () => ref.invalidate(receiptsProvider(key)),
         ),
         data: (lines) => Column(
@@ -452,23 +496,24 @@ class _LinkedAlerts extends ConsumerWidget {
         loading: () =>
             const AppAsyncState('Loading linked alert…', loading: true),
         error: (error, _) => AppAsyncState(
-          'Could not load linked alert. $error',
+          'Could not load linked alert. Retry.',
           retry: () => ref.invalidate(requisitionAlertsProvider(id)),
         ),
-        data: (alerts) => Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              'Stockpile alert',
-              style: Theme.of(context).textTheme.titleMedium,
-            ),
-            if (alerts.isEmpty) const Text('No linked stockpile alert.'),
-            for (final alert in alerts)
-              Text(
-                '${alert.message} · Shortfall ${(alert.shortfallG / 1000).toStringAsFixed(1)} kg · ${dateLabel(alert.createdAt.toDate())}',
+        data: (alerts) => alerts.isEmpty
+            ? const SizedBox.shrink()
+            : Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Stockpile alert',
+                    style: Theme.of(context).textTheme.titleMedium,
+                  ),
+                  for (final alert in alerts)
+                    Text(
+                      '${alert.message} · Shortfall ${(alert.shortfallG / 1000).toStringAsFixed(1)} kg · ${dateLabel(alert.createdAt.toDate())}',
+                    ),
+                ],
               ),
-          ],
-        ),
       );
 }
 
@@ -481,8 +526,8 @@ class _ActivityHistory extends ConsumerWidget {
       .watch(requisitionActivityProvider(id))
       .when(
         loading: () => const AppAsyncState('Loading activity…', loading: true),
-        error: (error, _) => AppAsyncState(
-          'Could not load activity. $error',
+        error: (_, _) => AppAsyncState(
+          'Could not load activity. Try again.',
           retry: () => ref.invalidate(requisitionActivityProvider(id)),
         ),
         data: (logs) => Column(
@@ -493,8 +538,15 @@ class _ActivityHistory extends ConsumerWidget {
             for (final log in logs)
               ListTile(
                 dense: true,
-                title: Text(log.description),
-                subtitle: Text(dateLabel(log.createdAt.toDate())),
+                title: Text(
+                  log.description.replaceFirst(
+                    RegExp('^${RegExp.escape(id)}\\s+'),
+                    '',
+                  ),
+                ),
+                subtitle: Text(
+                  displayDateTime(log.createdAt.toDate().toLocal()),
+                ),
               ),
           ],
         ),
@@ -521,8 +573,8 @@ class _ReviewHistoryState extends ConsumerState<_ReviewHistory> {
         page.when(
           loading: () =>
               const AppAsyncState('Loading review history…', loading: true),
-          error: (e, _) => AppAsyncState(
-            'Could not load review history. $e',
+          error: (_, _) => AppAsyncState(
+            'Could not load review history. Try again.',
             retry: () => ref.invalidate(provider),
           ),
           data: (reviews) => Column(
@@ -544,7 +596,8 @@ class _ReviewHistoryState extends ConsumerState<_ReviewHistory> {
                         const Text(
                           'Entered by procurement staff from a signed manager decision',
                         ),
-                      if (review.remarks.isNotEmpty) Text(review.remarks),
+                      if (review.remarks.isNotEmpty)
+                        Text('Remarks: ${review.remarks}'),
                       ScanPageList(
                         count: review.scanIds.length,
                         open: (i) => Navigator.push(

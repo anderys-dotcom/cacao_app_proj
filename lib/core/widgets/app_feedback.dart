@@ -6,9 +6,17 @@ final appMessenger = GlobalKey<ScaffoldMessengerState>();
 bool appContentUnlocked = true;
 bool authMessageVisible = false;
 
-void appMessage(String message) {
+void appMessage(String message, {BuildContext? context}) {
   if (!appContentUnlocked && !authMessageVisible) return;
-  appMessenger.currentState?.showSnackBar(SnackBar(content: Text(message)));
+  final messenger = context == null
+      ? appMessenger.currentState
+      : ScaffoldMessenger.maybeOf(context);
+  if (messenger == null || !messenger.mounted) return;
+  try {
+    messenger.showSnackBar(SnackBar(content: Text(message)));
+  } on AssertionError {
+    // A nested MaterialApp can leave the outer messenger without a Scaffold.
+  }
 }
 
 Future<bool> confirmAction(

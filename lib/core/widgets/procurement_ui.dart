@@ -124,20 +124,34 @@ class KeyValueRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Padding(
     padding: const EdgeInsets.symmetric(vertical: 4),
-    child: Row(
-      children: [
-        Expanded(
-          child: Text(label, style: Theme.of(context).textTheme.bodyMedium),
-        ),
-        const SizedBox(width: 12),
-        Flexible(
-          child: Text(
-            value,
-            textAlign: TextAlign.end,
-            style: Theme.of(context).textTheme.bodyLarge,
-          ),
-        ),
-      ],
+    child: LayoutBuilder(
+      builder: (context, constraints) {
+        if (constraints.maxWidth < 300 &&
+            MediaQuery.textScalerOf(context).scale(16) > 24) {
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(label, style: Theme.of(context).textTheme.bodyMedium),
+              Text(value, style: Theme.of(context).textTheme.bodyLarge),
+            ],
+          );
+        }
+        return Row(
+          children: [
+            Expanded(
+              child: Text(label, style: Theme.of(context).textTheme.bodyMedium),
+            ),
+            const SizedBox(width: 12),
+            Flexible(
+              child: Text(
+                value,
+                textAlign: TextAlign.end,
+                style: Theme.of(context).textTheme.bodyLarge,
+              ),
+            ),
+          ],
+        );
+      },
     ),
   );
 }
@@ -174,8 +188,13 @@ class StickyBottomBar extends StatelessWidget {
 }
 
 class RequisitionProgress extends StatelessWidget {
-  const RequisitionProgress({super.key, required this.status});
+  const RequisitionProgress({
+    super.key,
+    required this.status,
+    this.compact = false,
+  });
   final RecordStatus status;
+  final bool compact;
   @override
   Widget build(BuildContext context) {
     const labels = [
@@ -194,6 +213,38 @@ class RequisitionProgress extends StatelessWidget {
       RecordStatus.reconciled => 5,
       _ => -1,
     };
+    if (compact) {
+      return AppCard(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const SectionHeader('Progress'),
+            for (var i = 0; i < labels.length; i++)
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 3),
+                child: Row(
+                  children: [
+                    Icon(
+                      i <= index ? Icons.check_circle : Icons.circle_outlined,
+                      size: 16,
+                      color: i <= index
+                          ? AppColors.success
+                          : AppColors.textMuted,
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Text(
+                        labels[i],
+                        style: Theme.of(context).textTheme.bodySmall,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+          ],
+        ),
+      );
+    }
     return AppCard(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,

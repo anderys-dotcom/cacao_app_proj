@@ -167,8 +167,9 @@ class RequisitionRecord extends ConsumerWidget {
       subtitle: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(purchasing ? supplier : req.preparedByName),
-          Text(displayDate(req.createdAt.toDate().toLocal())),
+          Text(
+            '${displayDate(req.createdAt.toDate().toLocal())} · ${purchasing ? supplier : req.preparedByName}',
+          ),
         ],
       ),
       code: req.requisitionNo,

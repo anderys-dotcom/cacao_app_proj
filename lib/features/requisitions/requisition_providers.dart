@@ -49,7 +49,9 @@ final receivingsProvider = StreamProvider.autoDispose
 
 final captureProvider = Provider((ref) {
   final capture = ScanCaptureService();
-  ref.onDispose(() { capture.close(); });
+  ref.onDispose(() {
+    capture.close();
+  });
   return capture;
 });
 final reviewsPageProvider = StreamProvider.autoDispose
@@ -81,9 +83,15 @@ final inventoryProvider = Provider(
 final suppliersProvider = Provider(
   (ref) => SuppliersRepository(ref.watch(firestoreProvider)),
 );
-final agreedSellerQuoteProvider = FutureProvider.autoDispose.family<SupplierQuote?, ({String requisitionId, String assignmentId, String quoteId})>(
-  (ref, key) => ref.watch(requisitionsProvider).getAssignmentQuote(key.requisitionId, key.assignmentId, key.quoteId),
-);
+final agreedSellerQuoteProvider = FutureProvider.autoDispose
+    .family<
+      SupplierQuote?,
+      ({String requisitionId, String assignmentId, String quoteId})
+    >(
+      (ref, key) => ref
+          .watch(requisitionsProvider)
+          .getAssignmentQuote(key.requisitionId, key.assignmentId, key.quoteId),
+    );
 final partnersProvider = FutureProvider.autoDispose(
   (ref) => ref.watch(suppliersProvider).loadPartners(),
 );
@@ -164,9 +172,13 @@ final entryProvider = StreamProvider.autoDispose
 final detailProvider = FutureProvider.autoDispose
     .family<SavedRequisition?, String>((ref, id) async {
       final repo = ref.watch(requisitionsProvider);
-      final entry = ref.watch(entryProvider(id)).requireValue;
-      return entry == null ? null : repo.loadComplete(entry.requisition);
-    });
+      final entry = await ref.watch(entryProvider(id).future);
+      return entry == null
+          ? null
+          : repo
+                .loadComplete(entry.requisition)
+                .timeout(const Duration(seconds: 15));
+    }, retry: (count, error) => null);
 
 final numbersProvider = Provider((ref) {
   final repo = ref.watch(requisitionsProvider);

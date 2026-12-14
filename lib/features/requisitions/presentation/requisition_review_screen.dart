@@ -34,6 +34,7 @@ class _ReviewState extends ConsumerState<RequisitionReviewScreen> {
   List<Uint8List> pages = [];
   bool busy = true;
   bool saved = false;
+  bool saving = false;
   String? message;
   late final String uid, origin;
   late final ScanCaptureService capture;
@@ -100,9 +101,11 @@ class _ReviewState extends ConsumerState<RequisitionReviewScreen> {
           message = Scan.payloadError(pages, name.text, remarks.text);
         });
       }
-    } catch (e) {
+    } catch (_) {
       if (mounted) {
-        setState(() => message = 'Could not attach the selected image. $e');
+        setState(
+          () => message = 'Could not attach the image. Choose it again.',
+        );
       }
     } finally {
       if (mounted) setState(() => busy = false);
@@ -135,7 +138,16 @@ class _ReviewState extends ConsumerState<RequisitionReviewScreen> {
   }
 
   Future<void> save() async {
-    if (busy || !form.currentState!.validate()) return;
+    if (busy || saving || saved || !form.currentState!.validate()) return;
+    saving = true;
+    try {
+      await _saveDecision();
+    } finally {
+      saving = false;
+    }
+  }
+
+  Future<void> _saveDecision() async {
     final actor = ref.read(staffProvider).value;
     final recordingForManager = actor?.role == UserRole.procurementOfficer;
     final problem =
@@ -181,18 +193,24 @@ class _ReviewState extends ConsumerState<RequisitionReviewScreen> {
             remarks: remarks.text,
             pages: pages,
           );
-      await capture.discard(origin);
-      if (!mounted) return;
       saved = true;
-      appMessage('Manager decision recorded.');
-      Navigator.pop(context);
-    } catch (e) {
+    } catch (_) {
       if (mounted) {
-        setState(() => message = 'Could not record the decision. $e');
+        setState(
+          () => message = 'Could not record the decision. Check your connection and try again.',
+        );
       }
+      return;
     } finally {
       if (mounted) setState(() => busy = false);
     }
+    try {
+      await capture.discard(origin);
+    } catch (_) {
+      // Local draft cleanup does not change the committed decision.
+    }
+    if (!mounted) return;
+    Navigator.pop(context, true);
   }
 
   @override
@@ -274,11 +292,16 @@ class _ReviewState extends ConsumerState<RequisitionReviewScreen> {
                           : null,
                     ),
                     AppSpacing.gap,
-                    OutlinedButton.icon(
-                      icon: const Icon(Icons.event),
-                      onPressed: chooseDate,
-                      label: Text(
-                        'Decision date and time *\n${local.formatMediumDate(date)} · ${local.formatTimeOfDay(TimeOfDay.fromDateTime(date))}',
+                    InkWell(
+                      onTap: chooseDate,
+                      child: InputDecorator(
+                        decoration: const InputDecoration(
+                          labelText: 'Decision date and time *',
+                          suffixIcon: Icon(Icons.event),
+                        ),
+                        child: Text(
+                          '${local.formatMediumDate(date)} · ${local.formatTimeOfDay(TimeOfDay.fromDateTime(date))}',
+                        ),
                       ),
                     ),
                     AppSpacing.gap,
@@ -302,6 +325,7 @@ class _ReviewState extends ConsumerState<RequisitionReviewScreen> {
                     ),
                     ScanPageList(
                       count: pages.length,
+                      previewBytes: (i) => pages[i],
                       sizeBytes: (i) => pages[i].length,
                       open: (i) => Navigator.push(
                         context,
@@ -350,7 +374,7 @@ class _ReviewState extends ConsumerState<RequisitionReviewScreen> {
                       ),
                     AppSpacing.gap,
                     ElevatedButton(
-                      onPressed: busy ? null : save,
+                      onPressed: busy || saving || saved ? null : save,
                       child: const Text('Record decision'),
                     ),
                   ],

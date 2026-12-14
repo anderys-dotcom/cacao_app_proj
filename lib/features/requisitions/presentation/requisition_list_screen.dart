@@ -53,9 +53,9 @@ class _ListState extends ConsumerState<RequisitionListScreen> {
                     onPressed: ready?.hasValue == true ? () => create() : null,
                   ),
                   const SizedBox(height: 8),
-                  SecondaryButton(
-                    'Urgent request',
-                    icon: Icons.warning_amber_outlined,
+                  TextButton.icon(
+                    label: const Text('Urgent request'),
+                    icon: const Icon(Icons.warning_amber_outlined),
                     onPressed: ready?.hasValue == true
                         ? () => create(
                             trigger: RequisitionTriggerType.urgentRequest,
@@ -68,7 +68,11 @@ class _ListState extends ConsumerState<RequisitionListScreen> {
           : null,
       appBar: AppBar(
         actionsIconTheme: const IconThemeData(color: AppColors.onAppBar),
-        title: const Text('Requisitions'),
+        title: Text(
+          MediaQuery.textScalerOf(context).scale(16) > 24
+              ? 'Requests'
+              : 'Requisitions',
+        ),
         actions: [
           IconButton(
             icon: const Icon(Icons.event_note_outlined),
@@ -87,23 +91,35 @@ class _ListState extends ConsumerState<RequisitionListScreen> {
           padding: recordPagePadding,
           child: Column(
             children: [
-              const Text(
-                'Create a request, send it for review, then follow its progress here.',
-              ),
-              const SizedBox(height: 16),
-              RecordFilterStrip(
-                choices: [
-                  (null, 'All'),
-                  for (final value in RequisitionStatus.values)
-                    (
-                      value,
-                      value == RequisitionStatus.denied
-                          ? 'Rejected'
-                          : statusLabel(value),
+              if (MediaQuery.textScalerOf(context).scale(16) <= 24) ...[
+                const Text(
+                  'Create a request, send it for review, then follow its progress here.',
+                ),
+                const SizedBox(height: 16),
+              ],
+              Row(
+                children: [
+                  Expanded(
+                    child: RecordFilterStrip(
+                      choices: [
+                        (null, 'All'),
+                        for (final value in RequisitionStatus.values)
+                          (
+                            value,
+                            value == RequisitionStatus.denied
+                                ? 'Rejected'
+                                : statusLabel(value),
+                          ),
+                      ],
+                      selected: status,
+                      onSelected: (value) => setState(() => status = value),
                     ),
+                  ),
+                  const Icon(
+                    Icons.chevron_right,
+                    semanticLabel: 'Scroll filters sideways',
+                  ),
                 ],
-                selected: status,
-                onSelected: (value) => setState(() => status = value),
               ),
               if (ready?.hasError == true)
                 AppAsyncState(
@@ -121,7 +137,7 @@ class _ListState extends ConsumerState<RequisitionListScreen> {
                   error: (e, _) => AppAsyncState(
                     status != null && isRequisitionListPreconditionError(e)
                         ? 'This status filter is unavailable. Ask an administrator to check the requisition index, then try again.'
-                        : 'Could not load requisitions. $e',
+                        : 'Could not load requisitions. Try again.',
                     retry: () => ref.invalidate(listProvider(status)),
                   ),
                   data: (entries) => entries.isEmpty

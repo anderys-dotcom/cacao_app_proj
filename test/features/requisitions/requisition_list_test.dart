@@ -43,6 +43,9 @@ void main() {
   testWidgets('a failed status filter shows an error until manually retried', (
     tester,
   ) async {
+    tester.view.physicalSize = const Size(320, 640);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
     final repo = _ListRepository();
     addTearDown(repo.firstDraft.close);
     final admin = AppUser(
@@ -59,13 +62,21 @@ void main() {
           staffProvider.overrideWith((_) => Stream.value(admin)),
           requisitionsProvider.overrideWithValue(repo),
         ],
-        child: const MaterialApp(home: RequisitionListScreen()),
+        child: MaterialApp(
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(context)
+                .copyWith(textScaler: const TextScaler.linear(2)),
+            child: child!,
+          ),
+          home: const RequisitionListScreen(),
+        ),
       ),
     );
     await tester.pumpAndSettle();
     expect(find.text(repo.draft.requisitionNo), findsOneWidget);
 
     Future<void> selectStatus(String label) async {
+      await tester.ensureVisible(find.textContaining(label).first);
       await tester.tap(find.textContaining(label).first);
       await tester.pump();
     }
@@ -86,6 +97,7 @@ void main() {
     await tester.pump(const Duration(seconds: 2));
     expect(repo.requests, contains(RequisitionStatus.draft));
 
+    await tester.ensureVisible(find.text('Try again'));
     await tester.tap(find.text('Try again'));
     await tester.pumpAndSettle();
     expect(

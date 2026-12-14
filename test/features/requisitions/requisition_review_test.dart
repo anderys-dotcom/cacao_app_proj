@@ -69,6 +69,11 @@ void main() {
           ],
           child: MaterialApp(
             theme: AppTheme.lightTheme,
+            builder: (context, child) => MediaQuery(
+              data: MediaQuery.of(context)
+                  .copyWith(textScaler: const TextScaler.linear(2)),
+              child: child!,
+            ),
             home: Consumer(
               builder: (context, ref, _) => ref.watch(staffProvider).hasValue
                   ? RequisitionReviewScreen(requisition)

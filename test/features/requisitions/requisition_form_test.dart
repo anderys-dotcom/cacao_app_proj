@@ -7,6 +7,7 @@ import 'package:cacao_app_prototype/core/theme/app_theme.dart';
 import 'package:cacao_app_prototype/core/widgets/app_feedback.dart';
 import 'package:cacao_app_prototype/features/requisitions/presentation/requisition_form_screen.dart';
 import 'package:cacao_app_prototype/features/requisitions/presentation/requisition_list_screen.dart';
+import 'package:cacao_app_prototype/features/requisitions/presentation/requisition_item_picker.dart';
 import 'package:cacao_app_prototype/features/requisitions/requisition_providers.dart';
 import 'package:cacao_app_prototype/features/requisitions/requisition_values.dart';
 import 'package:cacao_app_prototype/models/app_user.dart';
@@ -33,6 +34,54 @@ InventoryItem stock(String id, int onHand) => InventoryItem(
 );
 
 void main() {
+  test(
+    'catalog keeps operational dried beans and excludes finished Tablea',
+    () {
+      const items = [
+        InventoryItem(
+          id: 'dry-demo',
+          name: 'Dried cacao beans',
+          category: InventoryCategory.bean,
+          variant: InventoryVariant.dried,
+          unit: InventoryUnit.g,
+          quantityOnHand: 42000,
+          reorderLevel: 0,
+          isDemo: true,
+        ),
+        InventoryItem(
+          id: 'dry-operational',
+          name: 'Dried cacao beans',
+          category: InventoryCategory.bean,
+          variant: InventoryVariant.dried,
+          unit: InventoryUnit.g,
+          quantityOnHand: 0,
+          reorderLevel: 0,
+        ),
+        InventoryItem(
+          id: 'finished',
+          name: 'Fermented Tablea 75 g',
+          category: InventoryCategory.tablea,
+          variant: InventoryVariant.fermentedTablea,
+          unit: InventoryUnit.pcs,
+          quantityOnHand: 0,
+          reorderLevel: 0,
+        ),
+        InventoryItem(
+          id: 'sticker',
+          name: 'Fermented Tablea sticker 75 g',
+          category: InventoryCategory.packaging,
+          variant: InventoryVariant.sticker,
+          unit: InventoryUnit.pcs,
+          quantityOnHand: 0,
+          reorderLevel: 0,
+        ),
+      ];
+      expect(requisitionCatalogItems(items).map((item) => item.id), [
+        'dry-operational',
+        'sticker',
+      ]);
+    },
+  );
   test('peso parsing is exact down to a centavo', () {
     expect(parseCentavos(' 0.01 '), 1);
     expect(parseCentavos('12.3'), 1230);
@@ -168,11 +217,17 @@ void main() {
           child: MaterialApp(
             theme: AppTheme.lightTheme,
             scaffoldMessengerKey: appMessenger,
+            builder: (context, child) => MediaQuery(
+              data: MediaQuery.of(context)
+                  .copyWith(textScaler: const TextScaler.linear(2)),
+              child: child!,
+            ),
             home: const RequisitionFormScreen(),
           ),
         ),
       );
       await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('Reason for request *'));
       await tester.tap(find.text('Reason for request *'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Low stock alert').last);
@@ -186,7 +241,7 @@ void main() {
       expect(find.byTooltip('Remove item'), findsOneWidget);
       expect(find.text('Stock equal'), findsOneWidget);
       expect(find.text('Showing cached inventory.'), findsOneWidget);
-      final quantity = find.widgetWithText(TextFormField, 'Quantity *');
+      final quantity = find.widgetWithText(TextFormField, 'Quantity (pcs) *');
       await tester.ensureVisible(quantity);
       await tester.tap(quantity);
       await tester.showKeyboard(quantity);

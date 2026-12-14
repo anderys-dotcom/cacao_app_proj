@@ -17,6 +17,7 @@ import '../../../models/inventory_item.dart';
 import '../../../models/requisition_item.dart';
 import '../requisition_providers.dart';
 import '../requisition_values.dart';
+import 'requisition_item_picker.dart';
 
 class _FormLine {
   _FormLine({this.original, this.selected})
@@ -80,6 +81,7 @@ class _FormState extends ConsumerState<RequisitionFormScreen> {
   }
 
   void prefill(List<InventoryItem> matches) {
+    matches = requisitionCatalogItems(matches);
     setState(() {
       for (final item in matches) {
         final id = item.category == InventoryCategory.bean && !item.isDriedBeans
@@ -171,16 +173,25 @@ class _FormState extends ConsumerState<RequisitionFormScreen> {
               triggerSourceId: widget.triggerSourceId,
             )
           : repo.editDraft(original, actor, trigger!, notes.text.trim(), items);
+      final messenger = ScaffoldMessenger.of(context);
       unawaited(
-        commit.catchError(
-          (Object e) => appMessage(
-            'Could not sync $number. Reopen the requisition before retrying. $e',
-          ),
-        ),
+        commit.catchError((Object _) {
+          if (messenger.mounted) {
+            messenger.showSnackBar(
+              SnackBar(
+                content: Text(
+                  'Could not sync $number. Reopen the requisition before retrying.',
+                ),
+              ),
+            );
+          }
+        }),
       );
       Navigator.pop(context);
-    } catch (e) {
-      appMessage('Could not save the draft. $e');
+    } catch (_) {
+      if (mounted) {
+        appMessage('Could not save the draft. Try again.', context: context);
+      }
     } finally {
       if (mounted) setState(() => busy = false);
     }
@@ -226,46 +237,48 @@ class _FormState extends ConsumerState<RequisitionFormScreen> {
               ),
             ),
             AppSpacing.smallGap,
-            DropdownButtonFormField<String>(
-              key: ValueKey(line.selected),
+            FormField<String>(
               initialValue: line.selected,
-              decoration: const InputDecoration(labelText: 'Inventory item *'),
-              isExpanded: true,
-              validator: (v) => v == null ? 'Select an inventory item.' : null,
-              items: [
-                if (line.selected != null &&
-                    item == null &&
-                    line.original != null &&
-                    line.selected != wetBeansItemId)
-                  DropdownMenuItem(
-                    value: line.selected,
-                    child: Text(line.original!.itemName),
+              validator: (_) =>
+                  line.selected == null ? 'Select an inventory item.' : null,
+              builder: (field) => Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  OutlinedButton.icon(
+                    icon: const Icon(Icons.search),
+                    label: Text(
+                      line.selected == null
+                          ? 'Inventory item *'
+                          : line.selected == wetBeansItemId
+                          ? wetBeansName
+                          : item?.name ??
+                                line.original?.itemName ??
+                                'Inventory item',
+                    ),
+                    onPressed: () async {
+                      final selected = await chooseRequisitionItem(
+                        context,
+                        catalog.values,
+                        used: used,
+                      );
+                      if (selected == null || !mounted) return;
+                      setState(() {
+                        line.selected = selected;
+                        line.quantity.clear();
+                        line.price.clear();
+                      });
+                      field.didChange(selected);
+                    },
                   ),
-                if (!used.contains(wetBeansItemId))
-                  const DropdownMenuItem(
-                    value: wetBeansItemId,
-                    child: Text(wetBeansName),
-                  ),
-                if (item?.category == InventoryCategory.bean &&
-                    !item!.isDriedBeans)
-                  DropdownMenuItem(value: item.id, child: Text(wetBeansName)),
-                for (final i in catalog.values.where(
-                  (i) =>
-                      (i.category != InventoryCategory.bean ||
-                          i.isDriedBeans) &&
-                      !used.contains(i.id),
-                ))
-                  DropdownMenuItem(
-                    value: i.id,
-                    child: Text(i.name, overflow: TextOverflow.ellipsis),
-                  ),
-              ],
-              onChanged: (v) => setState(() {
-                if (line.selected == v) return;
-                line.selected = v;
-                line.quantity.clear();
-                line.price.clear();
-              }),
+                  if (field.errorText != null)
+                    Text(
+                      field.errorText!,
+                      style: TextStyle(
+                        color: Theme.of(context).colorScheme.error,
+                      ),
+                    ),
+                ],
+              ),
             ),
             AppSpacing.smallGap,
             AppFormField(
@@ -273,7 +286,7 @@ class _FormState extends ConsumerState<RequisitionFormScreen> {
                   ? 'Wet beans needed (kg)'
                   : weight
                   ? 'Quantity (kg)'
-                  : 'Quantity',
+                  : 'Quantity (pcs)',
               readOnly: line.selected == null,
               requiredField: true,
               controller: line.quantity,
@@ -295,7 +308,7 @@ class _FormState extends ConsumerState<RequisitionFormScreen> {
             AppFormField(
               label: weight
                   ? 'Estimated price per kg'
-                  : 'Estimated price per piece',
+                  : 'Estimated price per pcs',
               readOnly: line.selected == null,
               requiredField: true,
               prefix: '₱ ',
@@ -394,14 +407,14 @@ class _FormState extends ConsumerState<RequisitionFormScreen> {
         child: inventory.when(
           loading: () =>
               const AppAsyncState('Loading inventory…', loading: true),
-          error: (e, _) => AppAsyncState(
-            'Could not load inventory. $e',
+          error: (_, _) => AppAsyncState(
+            'Could not load inventory. Try again.',
             retry: () => ref.invalidate(catalogProvider),
           ),
           data: (catalog) {
             final byId = {for (final item in catalog.items) item.id: item};
             final selected = lines.map((line) => line.selected).toSet();
-            final lowStock = byId.values
+            final lowStock = requisitionCatalogItems(byId.values)
                 .where(
                   (item) =>
                       item.quantityOnHand <= item.reorderLevel &&
